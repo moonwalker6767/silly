@@ -249,6 +249,8 @@ const DEFAULT_SETTINGS = {
     vecKey: '',
     vecUrl: 'https://api.openai.com/v1',
     vecModel: 'text-embedding-3-large',
+    apiProfiles: [],      // [{id,name,cleanUrl,cleanKey,cleanModel,cleanStream,vecUrl,vecKey,vecModel}]
+    apiProfileId: '',
     // 向量块注入设置
     injDepth: 4,
     vecInjPos: 1,   // 0=主提示后 1=聊天内 2=主提示前
@@ -703,6 +705,112 @@ function niLoadSettings() {
 // 删：POST /api/files/delete body={path:"user/files/<name>"}
 // ============================================================
 
+// ============================================================
+// API 方案：保存多套「端点 / Key / 模型」，一键切换
+// ============================================================
+const NI_API_PROFILE_FIELDS = {
+    clean: ['cleanUrl', 'cleanKey', 'cleanModel', 'cleanStream'],
+    vec:   ['vecUrl', 'vecKey', 'vecModel'],
+};
+const NI_API_PROFILE_INPUTS = {
+    cleanUrl: '#ni-clean-url', cleanKey: '#ni-clean-key', cleanModel: '#ni-clean-model', cleanStream: '#ni-clean-stream',
+    vecUrl: '#ni-vec-url', vecKey: '#ni-vec-key', vecModel: '#ni-vec-model',
+};
+
+function niApiProfiles() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    return Array.isArray(cfg.apiProfiles) ? cfg.apiProfiles : [];
+}
+
+function niRenderApiProfileSelects() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const list = niApiProfiles();
+    if (cfg.apiProfileId && !list.some(p => p.id === cfg.apiProfileId)) cfg.apiProfileId = '';
+    qa('.ni-api-profile-sel').forEach(sel => {
+        const kind = sel.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean';
+        const html = ['<option value="">— 未使用方案 —</option>']
+            .concat(list.map(p => `<option value="${niEscAttr(p.id)}">${niEscHtml(p.name || '未命名')} · ${niEscHtml(kind === 'vec' ? (p.vecModel || '') : (p.cleanModel || ''))}</option>`))
+            .join('');
+        sel.innerHTML = html;
+        sel.value = cfg.apiProfileId || '';
+    });
+}
+
+function niApplyApiProfile(id) {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const profile = niApiProfiles().find(p => p.id === id);
+    if (!profile) { niRenderApiProfileSelects(); return; }
+    let touched = 0;
+    Object.entries(NI_API_PROFILE_INPUTS).forEach(([key, selector]) => {
+        const val = profile[key];
+        if (val === undefined || val === '') return;
+        const el = q(selector);
+        if (!el) return;
+        if (key === 'cleanStream') el.checked = !!val; else el.value = val;
+        touched++;
+    });
+    cfg.apiProfileId = id;
+    niSaveSettings({ scheduleAutosave: false });
+    niRenderApiProfileSelects();
+    const hint = q('#ni-vec-hint-text');
+    if (hint) hint.textContent = `已切换到方案「${profile.name || '未命名'}」`;
+    if (touched === 0) alert('该方案没有任何可用的端点 / Key / 模型。');
+}
+
+function niSaveApiProfile(kind) {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const list = niApiProfiles();
+    let profile = list.find(p => p.id === cfg.apiProfileId) || null;
+    if (!profile) {
+        const name = (prompt('给这套 API 方案起个名字，例如：官方 / 中转站 / 本地', 'API 方案') || '').trim();
+        if (!name) return;
+        if (!Array.isArray(cfg.apiProfiles)) cfg.apiProfiles = [];
+        if (cfg.apiProfiles.length >= 8) { alert('最多保存 8 个方案。'); return; }
+        profile = { id: `ap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, name };
+        cfg.apiProfiles.push(profile);
+        cfg.apiProfileId = profile.id;
+    }
+    NI_API_PROFILE_FIELDS[kind] || [].forEach(key => {
+        const el = q(NI_API_PROFILE_INPUTS[key]);
+        if (!el) return;
+        profile[key] = key === 'cleanStream' ? !!el.checked : (el.value || '').trim();
+    });
+    niSaveSettings({ scheduleAutosave: false });
+    niRenderApiProfileSelects();
+    alert(`已保存到方案「${profile.name}」。`);
+}
+
+function niRenameApiProfile() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const profile = niApiProfiles().find(p => p.id === cfg.apiProfileId);
+    if (!profile) { alert('请先在下拉框中选择一个方案。'); return; }
+    const name = (prompt('新的方案名称', '重命名方案', profile.name) || '').trim();
+    if (!name) return;
+    profile.name = name;
+    niSaveSettings({ scheduleAutosave: false });
+    niRenderApiProfileSelects();
+}
+
+function niDeleteApiProfile() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const profile = niApiProfiles().find(p => p.id === cfg.apiProfileId);
+    if (!profile) { alert('请先在下拉框中选择一个方案。'); return; }
+    if (!confirm(`删除方案「${profile.name}」？当前输入框中的端点 / Key 不会被改动。`)) return;
+    cfg.apiProfiles = niApiProfiles().filter(p => p.id !== profile.id);
+    cfg.apiProfileId = '';
+    niSaveSettings({ scheduleAutosave: false });
+    niRenderApiProfileSelects();
+}
+
+function niBindApiProfileControls() {
+    $app.on('change', '.ni-api-profile-sel', function() { niApplyApiProfile(this.value); });
+    $app.on('click', '.ni-api-profile-save', function() {
+        niSaveApiProfile(this.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean');
+    });
+    $app.on('click', '.ni-api-profile-rename', () => niRenameApiProfile());
+    $app.on('click', '.ni-api-profile-delete', () => niDeleteApiProfile());
+}
+
 function niSaveSettings({ scheduleAutosave = true } = {}) {
     const cfg = extension_settings[EXT_NAME];
     cfg.cleanKey    = q('#ni-clean-key')?.value || cfg.cleanKey;
@@ -1076,6 +1184,7 @@ function syncSettingsToUI() {
     sv('#ni-vec-key',      cfg.vecKey      || '');
     sv('#ni-vec-url',      cfg.vecUrl      || DEFAULT_SETTINGS.vecUrl);
     sv('#ni-vec-model',    cfg.vecModel    || DEFAULT_SETTINGS.vecModel);
+    niRenderApiProfileSelects();
     sv('#ni-inj-depth',    cfg.injDepth    ?? DEFAULT_SETTINGS.injDepth);
     sv('#ni-vec-inj-pos',  cfg.vecInjPos   ?? DEFAULT_SETTINGS.vecInjPos);
     sv('#ni-vec-inj-role', cfg.vecInjRole  ?? DEFAULT_SETTINGS.vecInjRole);
@@ -1662,6 +1771,7 @@ const {
     niVecFillMissing,
     niRenderVecStageSelector,
     niToggleStagePanel,
+    niImportExternalVectors,
 } = createVectorController({
     state: S,
     getSettings: () => extension_settings[EXT_NAME] || {},
@@ -2050,6 +2160,7 @@ Object.assign(window, {
     niVecFillMissing,
     niToggleStagePanel,
     niRenderVecStageSelector,
+    niImportExternalVectors,
 });
 
 function niResolveTransbookPlotStageIdx(plot) {
@@ -3861,6 +3972,8 @@ jQuery(async () => {
 
     // 清洗区按钮
     $app.on('click', '#ni-clean-cfg-btn', () => niTogglePanel('ni-clean-api', 'ni-clean-cfg-btn'));
+    niBindApiProfileControls();
+    niRenderApiProfileSelects();
     $app.on('click', '#ni-prompt-btn', () => niTogglePrompt());
     $app.on('click', '#ni-btn-clean', () => niHandleCleanButtonClick(true));
     $app.on('contextmenu', '#ni-btn-clean', e => {
@@ -4993,6 +5106,29 @@ jQuery(async () => {
     $app.on('change', '#ni-import-fi', function() {
         const f = this.files?.[0];
         if (f) { niImportData(f); this.value = ''; }
+    });
+
+    // 导入外部切片与向量（JSON / JSONL）
+    $app.on('click', '#ni-vec-import-ext-btn', () => q('#ni-vec-import-ext-fi')?.click());
+    $app.on('change', '#ni-vec-import-ext-fi', async function() {
+        const f = this.files?.[0];
+        this.value = '';
+        if (!f) return;
+        const el = q('#ni-import-result');
+        const show = (msg, ok) => {
+            if (!el) { alert(msg); return; }
+            el.style.display = '';
+            el.className = `ni-import-result ${ok ? 'ni-import-ok' : 'ni-import-err'}`;
+            el.innerHTML = `<i class="ti ti-${ok ? 'circle-check' : 'alert-circle'}"></i> ${niEscHtml(msg)}`;
+        };
+        try {
+            const r = await niImportExternalVectors(f);
+            if (!r.ok) { if (r.message) show(r.message, false); return; }
+            show(`已导入 ${r.count} 个切片（${r.dims} 维）。${r.notes?.length ? '提示：' + r.notes.join('；') : ''}`, true);
+        } catch (e) {
+            console.error('[NI] 导入切片与向量失败:', e);
+            show(`导入失败：${e.message}`, false);
+        }
     });
 
     // 清除缓存

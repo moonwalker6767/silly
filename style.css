@@ -4108,3 +4108,140 @@ select.ni-modal-input {
 #ni-app .ni-lore-list::-webkit-scrollbar { width: 6px; }
 #ni-app .ni-lore-list::-webkit-scrollbar-thumb { background: var(--ni-primary-border, #DDB5C0); border-radius: 3px; }
 #ni-app #ni-dev-result-body .ni-dev-section-textarea { transition: border-color .15s; }
+
+/* ============================================================
+   现代主题（预设带 modern:true 时启用）：圆角 / 分层底色 / 通透留白
+   ============================================================ */
+.ni-app.ni-modern {
+  --ni-radius-s: 6px;
+  --ni-radius-m: 10px;
+  --ni-radius-l: 14px;
+  --ni-shadow-card: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
+  --ni-shadow-pop: 0 8px 24px rgba(16, 24, 40, .14);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ni-app.ni-modern .ni-scroll { padding: 14px 14px 0; }
+.ni-app.ni-modern .ni-page { gap: 14px; padding-bottom: 14px; }
+.ni-app.ni-modern .ni-card {
+  background: var(--color-background-primary);
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--ni-radius-l);
+  padding: 16px 18px 14px;
+  box-shadow: var(--ni-shadow-card);
+}
+.ni-app.ni-modern .ni-ctitle {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--color-text-primary);
+  margin-bottom: 12px;
+  gap: 8px;
+}
+.ni-app.ni-modern .ni-ctitle > i:first-child { font-size: 16px; color: var(--ni-primary); }
+.ni-app.ni-modern .ni-ctitle .ni-ml { font-size: 11px; font-weight: 400; }
+.ni-app.ni-modern .ni-field { gap: 6px; margin-bottom: 12px; }
+.ni-app.ni-modern .ni-field label { font-size: 12px; font-weight: 500; color: var(--color-text-secondary); }
+.ni-app.ni-modern .ni-field input,
+.ni-app.ni-modern .ni-field select,
+.ni-app.ni-modern .ni-field textarea,
+.ni-app.ni-modern .ni-kb-inp {
+  border: 1px solid var(--color-border-secondary);
+  border-radius: var(--ni-radius-s);
+  padding: 6px 10px;
+  font-size: 13px;
+  background: var(--color-background-primary);
+  transition: border-color .15s, box-shadow .15s;
+}
+.ni-app.ni-modern .ni-field input:focus,
+.ni-app.ni-modern .ni-field select:focus,
+.ni-app.ni-modern .ni-field textarea:focus,
+.ni-app.ni-modern .ni-kb-inp:focus {
+  border-color: var(--ni-primary);
+  box-shadow: 0 0 0 3px var(--ni-primary-alpha-15);
+}
+.ni-app.ni-modern .ni-btn {
+  border-radius: var(--ni-radius-m);
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-secondary);
+  background: var(--color-background-primary);
+  margin-top: 12px;
+  font-weight: 500;
+  transition: background .15s, border-color .15s, transform .08s, box-shadow .15s;
+}
+.ni-app.ni-modern .ni-btn:hover:not(:disabled) { border-color: var(--ni-primary-border-strong); background: var(--ni-primary-soft-2); }
+.ni-app.ni-modern .ni-btn-p { background: var(--ni-primary); border-color: var(--ni-primary); color: var(--ni-primary-on); box-shadow: 0 1px 2px var(--ni-primary-alpha-30); }
+.ni-app.ni-modern .ni-btn-p:hover:not(:disabled) { background: var(--ni-primary-hover); border-color: var(--ni-primary-hover); }
+.ni-app.ni-modern .ni-btn-w { color: var(--ni-success-text); border-color: var(--ni-success-border); background: var(--color-background-primary); }
+.ni-app.ni-modern .ni-btn-w:hover:not(:disabled) { background: var(--ni-success-soft); }
+.ni-app.ni-modern .ni-btn-ghost { border-color: transparent; background: transparent; }
+.ni-app.ni-modern .ni-btn-ghost:hover:not(:disabled) { background: var(--color-background-secondary); }
+.ni-app.ni-modern .ni-icon-btn { border-radius: var(--ni-radius-s); border: 1px solid transparent; }
+.ni-app.ni-modern .ni-icon-btn:hover { background: var(--color-background-secondary); }
+.ni-app.ni-modern .ni-icon-btn.active { background: var(--ni-primary-soft); border-color: var(--ni-primary-border); }
+.ni-app.ni-modern .ni-api-panel,
+.ni-app.ni-modern .ni-inj-panel {
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--ni-radius-m);
+  background: var(--color-background-secondary);
+  padding: 12px 14px;
+  margin-top: 10px;
+}
+.ni-app.ni-modern .ni-tab {
+  border-radius: var(--ni-radius-s);
+  border: 1px solid transparent;
+  padding: 5px 12px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  transition: background .15s, color .15s;
+}
+.ni-app.ni-modern .ni-tab:hover { background: var(--color-background-secondary); }
+.ni-app.ni-modern .ni-tab.on { background: var(--ni-primary-soft); color: var(--ni-primary-soft-text); border-color: var(--ni-primary-border); font-weight: 600; }
+.ni-app.ni-modern .ni-tab-row { gap: 4px; }
+.ni-app.ni-modern .ni-ctitle-prog-track { border-radius: 999px; }
+.ni-app.ni-modern .ni-ctitle-prog-bar { border-radius: 999px; }
+.ni-app.ni-modern .ni-stage-link,
+.ni-app.ni-modern .ni-bp { border-radius: 999px; }
+.ni-app.ni-modern .ni-dev-block,
+.ni-app.ni-modern .ni-source-block,
+.ni-app.ni-modern .ni-lore-list,
+.ni-app.ni-modern .ni-dev-kind-group { border-radius: var(--ni-radius-m); }
+.ni-app.ni-modern .ni-modal-box,
+.ni-app.ni-modern .ni-modal,
+.ni-app.ni-modern .ni-popup,
+.ni-app.ni-modern .ni-dropdown { border-radius: var(--ni-radius-m); box-shadow: var(--ni-shadow-pop); }
+.ni-app.ni-modern .ni-switch-track { border-radius: 999px; }
+.ni-app.ni-modern .ni-prompt-box textarea,
+.ni-app.ni-modern .ni-pt-textarea { border-radius: var(--ni-radius-m); }
+.ni-app.ni-modern ::-webkit-scrollbar { width: 8px; height: 8px; }
+.ni-app.ni-modern ::-webkit-scrollbar-thumb { background: var(--color-border-secondary); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+.ni-app.ni-modern ::-webkit-scrollbar-thumb:hover { background: var(--ni-primary-border); background-clip: padding-box; }
+.ni-app.ni-modern ::-webkit-scrollbar-track { background: transparent; }
+.ni-app.ni-modern input[type="checkbox"] { accent-color: var(--ni-primary); }
+.ni-app.ni-modern textarea { font-family: inherit; }
+.ni-app.ni-modern .ni-upload-zone { border-radius: var(--ni-radius-l); border: 1.5px dashed var(--color-border-secondary); }
+.ni-app.ni-modern .ni-upload-zone.ni-dragover,
+.ni-app.ni-modern .ni-upload-zone:hover { border-color: var(--ni-primary); background: var(--ni-primary-soft-2); }
+.ni-app.ni-modern .ni-import-result { border-radius: var(--ni-radius-m); padding: 8px 12px; }
+
+/* ---- API 方案切换行 ---- */
+.ni-api-profile-row {
+  display: flex; align-items: center; gap: 6px;
+  margin-bottom: 10px; padding: 6px 8px;
+  border: 1px solid var(--ni-primary-alpha-30, rgba(91,108,255,.3));
+  border-radius: 8px;
+  background: var(--ni-primary-alpha-07, rgba(91,108,255,.07));
+}
+.ni-api-profile-row > i { color: var(--ni-primary); font-size: 15px; flex-shrink: 0; }
+.ni-api-profile-row select {
+  flex: 1 1 auto; min-width: 0; height: 28px;
+  padding: 0 8px; font-size: 12px;
+  border: 1px solid var(--color-border-secondary); border-radius: 6px;
+  background: var(--color-background-primary); color: var(--color-text-primary);
+  font-family: inherit; outline: none;
+}
+.ni-api-profile-row select:focus { border-color: var(--ni-primary-focus); }
+.ni-api-profile-row .ni-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
+#ni-vec-import-ext-btn { margin-top: 10px; }

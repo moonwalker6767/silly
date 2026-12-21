@@ -56,6 +56,13 @@
           </button>
         </div>
         <div class="ni-api-panel" id="ni-clean-api">
+          <div class="ni-api-profile-row" data-api-kind="clean">
+            <i class="ti ti-address-book" title="API 方案：保存几套端点 / Key / 模型，一键切换"></i>
+            <select class="ni-api-profile-sel" aria-label="API 方案"></select>
+            <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存为方案（已有方案则覆盖）"><i class="ti ti-device-floppy"></i></button>
+            <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名当前方案"><i class="ti ti-pencil"></i></button>
+            <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除当前方案"><i class="ti ti-trash"></i></button>
+          </div>
           <div class="ni-stream-timeout-row">
             <label class="ni-timeout-label" title="每分钟最多发送的 API 请求次数，超出后自动排队等待">
               <i class="ti ti-traffic-lights"></i>每分钟限
@@ -240,6 +247,13 @@
           <div id="ni-vec-stage-selector" class="ni-vec-stage-selector" style="max-height:240px;overflow-y:auto"></div>
         </div>
         <div class="ni-api-panel" id="ni-vec-api">
+          <div class="ni-api-profile-row" data-api-kind="vec">
+            <i class="ti ti-address-book" title="API 方案：保存几套端点 / Key / 模型，一键切换"></i>
+            <select class="ni-api-profile-sel" aria-label="API 方案"></select>
+            <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存为方案（已有方案则覆盖）"><i class="ti ti-device-floppy"></i></button>
+            <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名当前方案"><i class="ti ti-pencil"></i></button>
+            <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除当前方案"><i class="ti ti-trash"></i></button>
+          </div>
           <div style="display:flex;gap:8px;margin-bottom:8px">
             <div class="ni-field" style="margin-bottom:0;flex:1">
               <label>召回时提取的消息内容 <i class="ti ti-info-circle" style="font-size:11px;opacity:.5" title="填标签名后，只提取该标签内的文字用于召回，多个匹配块全部拼接。&#10;留空则发送完整消息。&#10;若某条消息不含该标签，自动回退为完整消息。"></i></label>
@@ -1339,6 +1353,8 @@
           <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-export-btn"><i class="ti ti-file-export"></i>导出 ZIP</button>
           <button class="ni-btn ni-btn-w ni-btn-inline" id="ni-import-btn"><i class="ti ti-file-import"></i>导入 ZIP / JSON</button>
           <input type="file" id="ni-import-fi" style="display:none" accept=".zip,.json">
+          <button class="ni-btn ni-btn-inline" id="ni-vec-import-ext-btn" title="导入在外部生成好的切片与向量（JSON / JSONL），写入当前小说"><i class="ti ti-vector-triangle"></i>导入切片与向量</button>
+          <input type="file" id="ni-vec-import-ext-fi" style="display:none" accept=".json,.jsonl">
         </div>
         <div class="ni-import-result" id="ni-import-result" style="display:none"></div>
       </div>
