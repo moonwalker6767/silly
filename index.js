@@ -5778,7 +5778,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
             const row = document.createElement('div');
             row.id = 'ni-pop-nr' + gi;
-            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus + (_popPickMode ? ' ni-pickable' : '');
+            const pickable = _popPickMode && !n.locked;
+            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus + (pickable ? ' ni-pickable' : '');
             row.innerHTML =
                 '<span class="ni-nr-num">' + String(i+1).padStart(2,'0') + '</span>' +
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
@@ -5789,10 +5790,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
                   '</div>' : '') +
                 '</span>' +
-                (_popPickMode ? '<span class="ni-nr-pick-go">注入</span>' : '') +
+                (pickable ? '<span class="ni-nr-pick-go">注入</span>' : (_popPickMode && n.locked ? '<span class="ni-nr-pick-go ni-nr-pick-locked">未解锁</span>' : '')) +
                 '<span class="ni-nr-status" title="' + statusTitle + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
 
-            row.title = _popPickMode ? '点击将这条剧情注入下一轮' : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
+            row.title = _popPickMode ? (n.locked ? '该条目尚未解锁，无法选取' : '点击将这条剧情注入下一轮') : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
             row.addEventListener('click', function(e) {
                 e.preventDefault();
                 if (_popPickMode) {
@@ -6043,7 +6044,12 @@ console.log('[NI-TB] 穿书模式模块已加载');
     function niPopPickNodeForInjection(gi) {
         const { nodes } = niPopGetState();
         const node = nodes[gi];
-        if (!node || node.locked) return;
+        if (!node) return;
+        if (node.locked) {
+            const hint = q('ni-pop-pick-hint');
+            if (hint) { hint.textContent = '该条目尚未解锁，无法选取'; hint.classList.remove('ok'); }
+            return;
+        }
         if (typeof window.niTbSetPendingPickInjection !== 'function') {
             console.error('[NI] 选取条目注入失败：主状态控制器未就绪');
             return;
