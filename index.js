@@ -216,6 +216,7 @@ import {
 
 import {
     NI_THEME_DEFAULT,
+    NI_THEME_ROSE_MODERN,
     createThemeEditor,
     niApplyStatusbarTheme,
     niResolveStageInjectionUiState,
@@ -319,13 +320,14 @@ const DEFAULT_SETTINGS = {
     themeSuccess: NI_THEME_DEFAULT.success,
     themePivot: NI_THEME_DEFAULT.pivot,
     themeWarning: NI_THEME_DEFAULT.warning,
-    themeSurfaceFollowPreset: true,
+    // 默认使用纸墨实底：米黄纸色护眼、深墨字清晰；跟随酒馆透明底时背景一花字就糊
+    themeSurfaceFollowPreset: false,
     themeBorderless: false,
     themeCardless: false,
     themeStatusbarFollow: false,
     themeIconReplace: false,
-    themeBackground: NI_THEME_DEFAULT.background,
-    themeText: NI_THEME_DEFAULT.text,
+    themeBackground: NI_THEME_ROSE_MODERN.background,
+    themeText: NI_THEME_ROSE_MODERN.text,
     themeUserPresets: [],
     themePresetOverrides: {},
     themeDeletedPresetIds: [],
@@ -605,6 +607,24 @@ function niLoadSettings() {
     }
     if ((saved.themePreset || 'default') === 'default' && String(saved.themePrimary || '').toUpperCase() === '#5B6CFF') {
         ['Primary', 'Success', 'Pivot', 'Warning', 'Background', 'Text'].forEach(k => { delete saved[`theme${k}`]; });
+        saveSettingsDebounced();
+    }
+    // 纸墨护眼底色：旧版默认"跟随酒馆"= 透明底 + 全局文字阴影，酒馆背景一花字就看不清。
+    // 老用户若仍是默认跟随、或底色/字色仍是旧默认值，则一次性换成纸墨实底（米黄纸 + 深墨字）；
+    // 已手动改过底色/字色的用户保持原样，想跟随酒馆可在主题设置里重新打开。
+    if (saved._themePaperSurfaceInitialized !== true) {
+        const legacyBg = String(saved.themeBackground || '').trim().toUpperCase();
+        const legacyTx = String(saved.themeText || '').trim().toUpperCase();
+        const legacyBgHit = !legacyBg || legacyBg === '#FFFDFA' || legacyBg === '#FFFFFF' || legacyBg === '#FFF';
+        const legacyTxHit = !legacyTx || legacyTx === '#000000' || legacyTx === '#000';
+        if (saved.themeSurfaceFollowPreset !== false || legacyBgHit) {
+            saved.themeSurfaceFollowPreset = false;
+            saved.themeBackground = NI_THEME_ROSE_MODERN.background;
+            saved.themeText = NI_THEME_ROSE_MODERN.text;
+        } else if (legacyTxHit) {
+            saved.themeText = NI_THEME_ROSE_MODERN.text;
+        }
+        saved._themePaperSurfaceInitialized = true;
         saveSettingsDebounced();
     }
 
@@ -2374,6 +2394,9 @@ const {
     isUserSubPlayMode: niIsUserSubPlayMode,
     getCharAiShowEnabled: niGetCharAiShowEnabled,
     getCharAiProfile: niGetCharAiProfile,
+    getDeviationGuideText: () => {
+        try { return String(niGetDeviationGuideText({ preferUI: false }) || '').trim(); } catch (_) { return ''; }
+    },
     togglePanel: niTogglePanel,
     popSetVisible: (...args) => window.niPopSetVisible?.(...args),
     popSyncVisibility: (...args) => window.niPopSyncVisibility?.(...args),
@@ -5701,12 +5724,40 @@ console.log('[NI-TB] 穿书模式模块已加载');
             sizeAriaLabel: '每页小票阶段数',
             pageAriaLabel: '当前小票阶段页码',
         });
+        // 阶段徽章：该阶段内条目与偏差档案的挂钩状态（✓ 已触发 / ⚠ 受阻），和右页条目标签同源
+        const devByStage = niPopCollectStageDev();
         drop.innerHTML = pagerHtml + pagination.items.map(stage =>
             `<div class="ni-stage-opt${Number(stage.stageIdx) === Number(curStageIdx) ? ' active' : ''}" data-stage-idx="${stage.stageIdx}">
-              <span class="ni-sdot"></span>${niPopEsc(stage.title || stage.name || `阶段 ${stage.stageIdx}`)}
+              <span class="ni-sdot"></span><span class="ni-stage-opt-title">${niPopEsc(stage.title || stage.name || `阶段 ${stage.stageIdx}`)}</span>${niPopStageDevBadge(devByStage[Number(stage.stageIdx)])}
             </div>`
         ).join('');
         niPopSyncStageValue(active, curStageIdx);
+        const foot = q('ni-pop-left-foot');
+        if (foot) {
+            const doneTotal = Object.values(devByStage).reduce((sum, b) => sum + (b.done || 0), 0);
+            foot.innerHTML = `共 <b>${active.length}</b> 个阶段 · <b>${doneTotal}</b> 条已归档`;
+        }
+    }
+
+    function niPopCollectStageDev() {
+        const out = {};
+        const { nodes } = niPopGetState();
+        (nodes || []).forEach(nd => {
+            const key = Number(nd?.stageIdx);
+            if (!Number.isFinite(key)) return;
+            const st = nd?.done ? 'done' : niPopNodeDevStatus(nd);
+            const b = out[key] || (out[key] = { done: 0, triggered: 0, blocked: 0, pending: 0 });
+            b[st] = (b[st] || 0) + 1;
+        });
+        return out;
+    }
+
+    function niPopStageDevBadge(b) {
+        if (!b || (!b.triggered && !b.blocked)) return '';
+        return '<span class="ni-stage-dev">' +
+            (b.triggered ? `<span class="d-ok">✓ ${b.triggered}</span>` : '') +
+            (b.blocked   ? `<span class="d-warn">⚠ ${b.blocked}</span>`   : '') +
+        '</span>';
     }
 
     // 节点与偏差分析的联动状态：done=已手动归档；triggered=偏差档案里出现了这个节点的情节；blocked=偏差档案里出现了让它难以再发生的事实；pending=尚未触发
@@ -5751,6 +5802,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
             pageSize: nodePageSize,
         });
         _popNodePage = pagination.page;
+        const pageNo = q('ni-pop-page-no');
+        if (pageNo) pageNo.textContent = `${pagination.page} / ${pagination.pageCount}`;
         const pagerHtml = niBuildListPaginationHtml({
             pagination,
             idPrefix: 'ni-pop-node-page',
@@ -5772,6 +5825,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const isActive = gi === curIdx;
             const devStatus = niPopNodeDevStatus(n);
             const statusTitle = { done: '已归档', triggered: '偏差档案中已出现这段情节', blocked: '偏差档案中出现了让它难以再发生的事实', pending: '尚未触发' }[devStatus];
+            const devLabel = { done: '已归档', triggered: '已触发', blocked: '受阻', pending: '待触发' }[devStatus];
 
             const g = document.createElement('div');
             g.className = 'ni-node-group' + (isActive ? ' is-active-g' : '');
@@ -5785,6 +5839,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
                 '<span class="ni-nr-title-blk">' +
                   '<span class="ni-nr-title">' + niPopEsc(n.title) + '</span>' +
+                  '<span class="ni-nr-dev ni-nr-dev-' + devStatus + '" title="' + statusTitle + '">' + devLabel + '</span>' +
                   (n.time || n.location ? '<div class="ni-nr-meta">' +
                     (n.time     ? '<span class="ni-nr-meta-item">🕐 ' + niPopEsc(n.time)     + '</span>' : '') +
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
@@ -5914,6 +5969,121 @@ console.log('[NI-TB] 穿书模式模块已加载');
         let txt = stageName ? (stageName + '•' + nodeTitle) : nodeTitle;
         if (mesID) txt += ' #' + mesID;
         sub.textContent = '✨ ' + txt;
+        const sub2 = document.getElementById('ni-pop-right-sub');
+        if (sub2) sub2.textContent = stageName ? `${stageName} · ${nodeTitle}` : nodeTitle;
+    }
+
+    // ── 书页版：宽屏左右两页同屏，窄屏上下切页 ──
+    function niPopIsWide() {
+        try { return window.matchMedia('(min-width: 900px)').matches; } catch (_) { return (window.innerWidth || 0) >= 900; }
+    }
+
+    function niPopApplyLayout() {
+        const panel = q('ni-popup-panel');
+        if (!panel) return;
+        const wide = niPopIsWide();
+        panel.classList.toggle('ni-book-wide', wide);
+        if (wide) {
+            // 宽屏：阶段目录常驻左页，不再按"目录页打开"来清空
+            _popStageOpen = true;
+            q('ni-book-left')?.classList.remove('ni-book-off');
+            q('ni-pop-page-stage')?.classList.add('cur');
+            q('ni-pop-stage-drop')?.classList.add('vis');
+        } else {
+            q('ni-pop-page-stage')?.classList.toggle('cur', _popPage === 'stage');
+            q('ni-book-left')?.classList.toggle('ni-book-off', _popPage !== 'stage');
+            q('ni-pop-stage-drop')?.classList.toggle('vis', _popPage === 'stage');
+        }
+        niPopSyncBookChrome();
+    }
+
+    // ── 偏差面板：直接读取主界面「情节偏差分析」的同一份数据 ──
+    function niPopRenderDeviation() {
+        const body = q('ni-pop-dev-body'), tag = q('ni-pop-dev-tag');
+        if (!body) return;
+        let sections = {};
+        try { sections = niGetDeviationSections() || {}; } catch (_) { sections = {}; }
+        const facts = (Array.isArray(sections.facts) ? sections.facts : [])
+            .map(f => (f && typeof f === 'object') ? (f.text || '') : String(f || ''))
+            .map(s => String(s).trim()).filter(Boolean);
+        const constraint = String(sections.currentConstraint || '').trim();
+        const preserved = String(sections.preservedFacts || '').trim();
+        const parts = [];
+        if (facts.length) parts.push('<div><b>已改变的事实</b></div>' + facts.map(f => '<div>• ' + niPopEsc(f) + '</div>').join(''));
+        if (constraint) parts.push('<div><b>当前偏差约束</b></div><div>' + niPopEsc(constraint).replace(/\n/g, '<br>') + '</div>');
+        if (preserved) parts.push('<details><summary>仍保留的原著事实（点击展开）</summary><div>' + niPopEsc(preserved).replace(/\n/g, '<br>') + '</div></details>');
+        body.innerHTML = parts.length
+            ? parts.join('')
+            : '<div style="color:var(--pop-ink-3)">暂无偏差记录：剧情仍按原著走向。可在主界面「情节偏差分析」里记录已经改变的事实，阶段目录与条目标签会同步显示 ✓ 已触发 / ⚠ 受阻。</div>';
+        if (tag) {
+            const has = !!(facts.length || constraint);
+            tag.textContent = has ? `已同步 · ${facts.length} 条事实` : '暂无偏差';
+            tag.classList.toggle('empty', !has);
+        }
+    }
+
+    // ── 书页配色跟随插件主题（纸色由主题背景/文字混出；深色主题自动变暗） ──
+    function niPopParseColor(str) {
+        const s = String(str || '').trim();
+        let m;
+        if ((m = s.match(/^#([0-9a-f]{3,4})$/i))) {
+            const h = m[1].split('').map(c => parseInt(c + c, 16));
+            return { r: h[0], g: h[1], b: h[2], a: h.length > 3 ? h[3] / 255 : 1 };
+        }
+        if ((m = s.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i))) {
+            return { r: parseInt(m[1].slice(0, 2), 16), g: parseInt(m[1].slice(2, 4), 16), b: parseInt(m[1].slice(4, 6), 16), a: m[2] ? parseInt(m[2], 16) / 255 : 1 };
+        }
+        if ((m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i))) {
+            return { r: +m[1], g: +m[2], b: +m[3], a: m[4] !== undefined ? +m[4] : 1 };
+        }
+        return null;
+    }
+    function niPopMix(c1, c2, t) {
+        if (!c1 || !c2) return '';
+        const r = Math.round(c1.r + (c2.r - c1.r) * t), g = Math.round(c1.g + (c2.g - c1.g) * t), b = Math.round(c1.b + (c2.b - c1.b) * t);
+        return '#' + [r, g, b].map(v => Math.max(0, Math.min(255, v)).toString(16).padStart(2, '0')).join('');
+    }
+    function niPopRgba(c, a) {
+        if (!c) return `rgba(63,125,107,${a})`;
+        return `rgba(${Math.round(c.r)},${Math.round(c.g)},${Math.round(c.b)},${a})`;
+    }
+    function niPopSyncBookChrome() {
+        const wrap = q('ni-popup-wrap'), fab = q('ni-fab');
+        if (!wrap && !fab) return;
+        let cs = null;
+        try { cs = getComputedStyle(document.getElementById('ni-app') || document.body); } catch (_) { cs = null; }
+        const v = (name, fb) => { const val = cs ? String(cs.getPropertyValue(name) || '').trim() : ''; return val || fb; };
+        const bgC = niPopParseColor(v('--ni-surface-bg', '#F4ECD8'));
+        const inkC = niPopParseColor(v('--ni-surface-text', '#3A2E24'));
+        const paper = bgC ? niPopMix(bgC, { r: 255, g: 255, b: 255 }, 0.55) : '#FAF4E6';
+        const light = paper ? (niPopParseColor(paper) || { r: 250, g: 244, b: 230 }) : { r: 250, g: 244, b: 230 };
+        const lum = (0.299 * light.r + 0.587 * light.g + 0.114 * light.b) / 255;
+        const deep  = bgC ? niPopMix(bgC, lum > 0.5 ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 }, 0.07) : '#F0E7D4';
+        const edge  = bgC ? niPopMix(bgC, lum > 0.5 ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 }, 0.18) : '#DFD3BB';
+        const ink = inkC ? niPopMix(inkC, bgC || inkC, 0) : '#3A2E24';
+        const ink2 = v('--color-text-secondary', inkC && bgC ? niPopMix(inkC, bgC, 0.26) : '#6B5D4E');
+        const ink3 = v('--color-text-tertiary',  inkC && bgC ? niPopMix(inkC, bgC, 0.44) : '#8F8273');
+        const accent = niPopParseColor(v('--ni-primary', '#3F7D6B')) || { r: 63, g: 125, b: 107 };
+        const warn   = niPopParseColor(v('--ni-warning', '#C75B3A')) || { r: 199, g: 91, b: 58 };
+        const ok     = niPopParseColor(v('--ni-success', '#6B8E3E')) || { r: 107, g: 142, b: 62 };
+        const pivot  = niPopParseColor(v('--ni-pivot', '#B4713F')) || { r: 180, g: 113, b: 63 };
+        const accentHex = niPopMix(accent, accent, 0) || '#3F7D6B';
+        const vars = {
+            '--pop-paper': paper, '--pop-paper-deep': deep, '--pop-paper-edge': edge, '--pop-rule': edge,
+            '--pop-ink': ink, '--pop-ink-2': ink2, '--pop-ink-3': ink3,
+            '--pop-accent': accentHex, '--pop-accent-soft': niPopRgba(accent, 0.12),
+            '--pop-warn': niPopMix(warn, warn, 0) || '#C75B3A', '--pop-warn-soft': niPopRgba(warn, 0.14),
+            '--pop-ok': niPopMix(ok, ok, 0) || '#6B8E3E', '--pop-ok-soft': niPopRgba(ok, 0.14),
+            '--pop-pivot': niPopMix(pivot, pivot, 0) || '#B4713F', '--pop-pivot-soft': niPopRgba(pivot, 0.14),
+            '--ni-primary': accentHex,
+            '--ni-primary-focus': v('--ni-primary-focus', accentHex),
+            '--ni-primary-border': v('--ni-primary-border', edge),
+            '--font-sans': v('--font-sans', ''),
+        };
+        [wrap, fab].forEach(el => {
+            if (!el) return;
+            Object.entries(vars).forEach(([k, val]) => { if (val) el.style.setProperty(k, val); });
+        });
     }
 
     // ── 更新底部时间──
@@ -5972,6 +6142,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         // 弹窗展示预览节点；后台注入继续使用用户在节点列表中确认的节点。
         _popCurIdx = Number.isInteger(viewIdx) && viewIdx >= 0 && viewIdx < nodes.length ? viewIdx : 0;
         const view = niPopGetStageView(nodes, _popCurIdx);
+        niPopApplyLayout();
         niPopSyncStageValue(stages, view.stageIdx);
         const stageDrop = q('ni-pop-stage-drop');
         if (_popStageOpen) {
@@ -5983,6 +6154,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSyncFt(view.nodes);
         niPopSyncNav(view.nodes, _popCurIdx);
         niPopSyncSub(nodes, stages, _popCurIdx);
+        niPopRenderDeviation();
     }
 
     // ── 目录 / 节点 两页切换 ──
@@ -5990,24 +6162,26 @@ console.log('[NI-TB] 穿书模式模块已加载');
         const next = page === 'node' ? 'node' : 'stage';
         const changed = next !== _popPage;
         _popPage = next;
-        _popStageOpen = next === 'stage';
+        // 宽屏两页同屏：目录始终展开；窄屏才按页切换
+        _popStageOpen = niPopIsWide() || next === 'stage';
         if (next === 'stage' && _popPickMode) {
             _popPickMode = false;
             niPopSyncPickUI();
         }
         ['stage', 'node'].forEach(name => {
-            q('ni-pop-page-' + name)?.classList.toggle('cur', name === next);
+            q('ni-pop-page-' + name)?.classList.toggle('cur', niPopIsWide() || name === next);
         });
         q('ni-pop-tabs')?.querySelectorAll('.ni-pop-tab').forEach(tab => {
             tab.classList.toggle('cur', tab.dataset.page === next);
         });
-        if (next === 'node') {
+        if (next === 'node' && !niPopIsWide()) {
             const drop = q('ni-pop-stage-drop');
             if (drop) { drop.classList.remove('vis'); drop.innerHTML = ''; }
         } else if (render) {
             niPopRender({ alignStagePage: changed, alignNodePage: false });
         }
-        if (next === 'stage') q('ni-pop-stage-drop')?.classList.add('vis');
+        q('ni-book-left')?.classList.toggle('ni-book-off', !niPopIsWide() && next !== 'stage');
+        if (next === 'stage' || niPopIsWide()) q('ni-pop-stage-drop')?.classList.add('vis');
     }
 
     // ── 选取条目注入：点击按键进入选取态，再点当前阶段列表中的一条剧情注入下一轮 ──
@@ -6071,6 +6245,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         body.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
         body.addEventListener('pointerup', e => {
             if (x0 == null) return;
+            if (niPopIsWide()) { x0 = null; return; }   // 宽屏两页同屏，无需滑动切页
             const dx = e.clientX - x0, dy = e.clientY - y0;
             x0 = null;
             if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
@@ -6105,6 +6280,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
             wrap.style.pointerEvents = 'auto';
         }
         niPopSetPage('stage', { render: false });
+        niPopApplyLayout();
         niPopRender({ alignStagePage: true, alignNodePage: false });
         niPopBindSwipe();
         niPopSyncPickUI();
@@ -6144,6 +6320,13 @@ console.log('[NI-TB] 穿书模式模块已加载');
         const fab  = q('ni-fab');
         const ring = q('ni-fab-ring');
         if (!fab) return;
+
+        // 窗口尺寸变化：宽屏 ⇄ 窄屏布局切换
+        window.addEventListener('resize', () => {
+            if (!_popOpen) return;
+            niPopApplyLayout();
+            niPopRender({ alignStagePage: false, alignNodePage: false });
+        });
 
         const _win = (typeof _niPopWin !== 'undefined') ? _niPopWin : window;
 
@@ -6437,22 +6620,14 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (_niPopDoc.getElementById('ni-popup-injected-css')) return;
         const style = _niPopDoc.createElement('style');
         style.id = 'ni-popup-injected-css';
-        style.textContent = `#ni-fab{position:fixed !important;width:auto !important;min-width:44px !important;height:36px !important;border-radius:999px !important;padding:0 12px 0 10px !important;z-index:2147483647 !important;cursor:grab;user-select:none;background:linear-gradient(135deg,#b8a8f8 0%,#9ac8f0 40%,#f0a8d0 100%) !important;box-shadow:0 4px 18px rgba(160,130,220,.38),0 1px 4px rgba(160,130,220,.2),inset 0 1px 2px rgba(255,255,255,.5) !important;display:none;align-items:center !important;justify-content:center !important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;}
-#ni-fab::before{content:'' !important;position:absolute !important;inset:0 !important;border-radius:50% !important;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.45) 0%,transparent 65%) !important;pointer-events:none}
-#ni-fab.open{background:linear-gradient(135deg,#c8b8ff 0%,#a8d8ff 40%,#ffb8e0 100%) !important}
+        style.textContent = `#ni-fab{position:fixed !important;display:none !important;align-items:center !important;justify-content:center !important;gap:6px;height:36px !important;min-width:44px !important;padding:0 14px 0 10px !important;border-radius:999px !important;z-index:2147483647 !important;cursor:grab;user-select:none;background:var(--pop-paper,#FAF4E6) !important;color:var(--pop-ink,#3A2E24) !important;border:1px solid var(--pop-rule,#D9CDB6) !important;box-shadow:0 6px 20px rgba(40,25,10,.22) !important;font-size:13px !important;font-weight:600 !important;white-space:nowrap;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s}
+#ni-fab.open{background:var(--pop-paper-deep,#F3EAD8) !important;box-shadow:0 8px 24px rgba(40,25,10,.28) !important}
 #ni-fab:active{cursor:grabbing}
-#ni-fab svg{pointer-events:none !important;display:block !important}
-#ni-fab-ring{position:fixed !important;border-radius:50%;border:2px solid rgba(180,155,245,.45);pointer-events:none;z-index:2147483646 !important;animation:ni-fabRing 2.8s ease-in-out infinite;display:none}
-@keyframes ni-fabRing{0%,100%{transform:scale(1);opacity:.6}50%{transform:scale(1.15);opacity:0}}
-#ni-popup-wrap{position:fixed !important;left:0 !important;top:0 !important;width:100vw !important;height:100vh !important;z-index:2147483645 !important;pointer-events:none;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box}
-#ni-popup-overlay{position:absolute;inset:0;background:var(--ni-popup-overlay-bg,rgba(180,160,220,.18));backdrop-filter:var(--ni-popup-backdrop-filter,blur(2px));cursor:pointer;display:none}
-.ni-popup-panel{pointer-events:auto;transform-origin:center center;transform:scale(0.88);opacity:0;transition:transform .36s cubic-bezier(.34,1.25,.64,1),opacity .26s ease;filter:drop-shadow(0 8px 32px rgba(160,120,200,.28));width:320px;max-height:calc(100vh - 32px);display:none;flex-direction:column;border-radius:6px;overflow:visible;padding-bottom:24px}
-.ni-popup-panel.vis{transform:scale(1);opacity:1}
-.ni-popup-panel .ni-rcp-body,.ni-popup-panel .ni-node-list{scrollbar-width:thin;scrollbar-color:#dbeeff #fff8fc}
-.ni-popup-panel .ni-rcp-body::-webkit-scrollbar,.ni-popup-panel .ni-node-list::-webkit-scrollbar{width:6px}
-.ni-popup-panel .ni-rcp-body::-webkit-scrollbar-track,.ni-popup-panel .ni-node-list::-webkit-scrollbar-track{background:#fff8fc;border-left:1px dashed rgba(245,210,222,.5)}
-.ni-popup-panel .ni-rcp-body::-webkit-scrollbar-thumb,.ni-popup-panel .ni-node-list::-webkit-scrollbar-thumb{background:linear-gradient(to bottom,#f8dbe6,#dbeeff);border-radius:6px;border:1px solid #fff8fc}
-.ni-popup-panel .ni-rcp-body::-webkit-scrollbar-thumb:hover,.ni-popup-panel .ni-node-list::-webkit-scrollbar-thumb:hover{background:linear-gradient(to bottom,#f2c7d8,#cfe2ff)}`;
+#ni-fab svg{pointer-events:none !important;display:block !important;flex-shrink:0}
+#ni-fab-stage{white-space:nowrap}
+#ni-fab-ring{display:none !important}
+#ni-popup-wrap{position:fixed !important;left:0 !important;top:0 !important;width:100vw !important;height:100vh !important;z-index:2147483645 !important;pointer-events:none;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}
+#ni-popup-overlay{position:absolute;inset:0;background:rgba(34,26,18,.48);backdrop-filter:blur(3px);cursor:pointer;display:none}`;
         _niPopDoc.head.appendChild(style);
     }
 
