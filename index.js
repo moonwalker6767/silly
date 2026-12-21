@@ -6043,21 +6043,33 @@ console.log('[NI-TB] 穿书模式模块已加载');
         let cs = null;
         try { cs = getComputedStyle(document.getElementById('ni-app') || document.body); } catch (_) { cs = null; }
         const v = (name, fb) => { const val = cs ? String(cs.getPropertyValue(name) || '').trim() : ''; return val || fb; };
-        const bgC = niPopParseColor(v('--ni-surface-bg', '#F4ECD8'));
+        const WHITE = { r: 255, g: 255, b: 255 }, BLACK = { r: 0, g: 0, b: 0 };
+        const lumOf = c => { const f = x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const contrast = (a, b) => { const la = lumOf(a), lb = lumOf(b); return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05); };
+        const bgC  = niPopParseColor(v('--ni-surface-bg', '#F4ECD8'));
         const inkC = niPopParseColor(v('--ni-surface-text', '#3A2E24'));
-        const paper = bgC ? niPopMix(bgC, { r: 255, g: 255, b: 255 }, 0.55) : '#FAF4E6';
-        const light = paper ? (niPopParseColor(paper) || { r: 250, g: 244, b: 230 }) : { r: 250, g: 244, b: 230 };
-        const lum = (0.299 * light.r + 0.587 * light.g + 0.114 * light.b) / 255;
-        const deep  = bgC ? niPopMix(bgC, lum > 0.5 ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 }, 0.07) : '#F0E7D4';
-        const edge  = bgC ? niPopMix(bgC, lum > 0.5 ? { r: 0, g: 0, b: 0 } : { r: 255, g: 255, b: 255 }, 0.18) : '#DFD3BB';
-        const ink = inkC ? niPopMix(inkC, bgC || inkC, 0) : '#3A2E24';
-        const ink2 = v('--color-text-secondary', inkC && bgC ? niPopMix(inkC, bgC, 0.26) : '#6B5D4E');
-        const ink3 = v('--color-text-tertiary',  inkC && bgC ? niPopMix(inkC, bgC, 0.44) : '#8F8273');
-        const accent = niPopParseColor(v('--ni-primary', '#3F7D6B')) || { r: 63, g: 125, b: 107 };
-        const warn   = niPopParseColor(v('--ni-warning', '#C75B3A')) || { r: 199, g: 91, b: 58 };
-        const ok     = niPopParseColor(v('--ni-success', '#6B8E3E')) || { r: 107, g: 142, b: 62 };
-        const pivot  = niPopParseColor(v('--ni-pivot', '#B4713F')) || { r: 180, g: 113, b: 63 };
+        // 以主题底色本身判断深浅（不能再用"提亮后的纸色"判断，否则深色主题会被当成浅色）：
+        // 深色主题 → 纸页只比底色略亮，保持深羊皮纸质感，字色沿用主题的浅色正文；
+        // 浅色主题 → 纸页比底色更白，字色沿用主题的深色正文。
+        const dark = bgC ? lumOf(bgC) < 0.3 : false;
+        const paper = !bgC ? '#FAF4E6' : dark ? niPopMix(bgC, WHITE, 0.10) : niPopMix(bgC, WHITE, 0.55);
+        const deep  = !bgC ? '#F0E7D4' : dark ? niPopMix(bgC, WHITE, 0.17) : niPopMix(bgC, BLACK, 0.07);
+        const edge  = !bgC ? '#DFD3BB' : dark ? niPopMix(bgC, WHITE, 0.32) : niPopMix(bgC, BLACK, 0.18);
+        const paperC = niPopParseColor(paper) || { r: 250, g: 244, b: 230 };
+        const ink  = inkC ? niPopMix(inkC, inkC, 0) : '#3A2E24';
+        const ink2 = inkC ? niPopMix(inkC, paperC, dark ? 0.16 : 0.22) : '#6B5D4E';
+        const ink3 = inkC ? niPopMix(inkC, paperC, dark ? 0.28 : 0.30) : '#8F8273';
+        // 深色纸页上，主题色/警示/成功/支线色若与纸面对比不足 4.5:1，则逐档提亮
+        const lift = c => { let cur = c; for (let k = 0; k < 6 && contrast(cur, paperC) < 4.5; k++) { const nx = niPopParseColor(niPopMix(cur, WHITE, 0.14)); if (!nx) break; cur = nx; } return cur; };
+        const pick = (name, fb) => niPopParseColor(v(name, fb.hex)) || fb.rgb;
+        const accent = dark ? lift(pick('--ni-primary', { hex: '#3F7D6B', rgb: { r: 63, g: 125, b: 107 } })) : pick('--ni-primary', { hex: '#3F7D6B', rgb: { r: 63, g: 125, b: 107 } });
+        const warn   = dark ? lift(pick('--ni-warning', { hex: '#C75B3A', rgb: { r: 199, g: 91, b: 58 } })) : pick('--ni-warning', { hex: '#C75B3A', rgb: { r: 199, g: 91, b: 58 } });
+        const ok     = dark ? lift(pick('--ni-success', { hex: '#6B8E3E', rgb: { r: 107, g: 142, b: 62 } })) : pick('--ni-success', { hex: '#6B8E3E', rgb: { r: 107, g: 142, b: 62 } });
+        const pivot  = dark ? lift(pick('--ni-pivot', { hex: '#B4713F', rgb: { r: 180, g: 113, b: 63 } })) : pick('--ni-pivot', { hex: '#B4713F', rgb: { r: 180, g: 113, b: 63 } });
         const accentHex = niPopMix(accent, accent, 0) || '#3F7D6B';
+        // 文字用的同色系深/浅变体：浅色纸页用主题的 *-text（更深），深色纸页用提亮后的颜色
+        const txt = (c, name) => dark ? c : (niPopParseColor(v(name, '')) || niPopParseColor(niPopMix(c, inkC || BLACK, 0.3)) || c);
+        const accentT = txt(accent, '--ni-primary-soft-text'), okT = txt(ok, '--ni-success-text'), warnT = txt(warn, '--ni-warning-text'), pivotT = txt(pivot, '--ni-pivot-text');
         const vars = {
             '--pop-paper': paper, '--pop-paper-deep': deep, '--pop-paper-edge': edge, '--pop-rule': edge,
             '--pop-ink': ink, '--pop-ink-2': ink2, '--pop-ink-3': ink3,
@@ -6065,6 +6077,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
             '--pop-warn': niPopMix(warn, warn, 0) || '#C75B3A', '--pop-warn-soft': niPopRgba(warn, 0.14),
             '--pop-ok': niPopMix(ok, ok, 0) || '#6B8E3E', '--pop-ok-soft': niPopRgba(ok, 0.14),
             '--pop-pivot': niPopMix(pivot, pivot, 0) || '#B4713F', '--pop-pivot-soft': niPopRgba(pivot, 0.14),
+            '--pop-on-accent': v('--ni-primary-on', '#FFFFFF') || '#FFFFFF',
+            '--pop-accent-text': niPopMix(accentT, accentT, 0) || accentHex, '--pop-warn-text': niPopMix(warnT, warnT, 0) || '#C75B3A',
+            '--pop-ok-text': niPopMix(okT, okT, 0) || '#6B8E3E', '--pop-pivot-text': niPopMix(pivotT, pivotT, 0) || '#B4713F',
+            '--pop-glow': dark ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.5)',
             '--ni-primary': accentHex,
             '--ni-primary-focus': v('--ni-primary-focus', accentHex),
             '--ni-primary-border': v('--ni-primary-border', edge),
@@ -6380,6 +6396,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
     // ── 按钮事件 ──
     function niPopBindEvents() {
         q('ni-popup-overlay')?.addEventListener('click', niPopClose);
+        q('ni-pop-close')?.addEventListener('click', e => { e.stopPropagation(); niPopClose(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && _popOpen) niPopClose(); });
 
         q('ni-pop-stage-row')?.addEventListener('click', () => niPopSetPage('stage'));
 
@@ -6618,7 +6636,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 #ni-fab svg{pointer-events:none !important;display:block !important;flex-shrink:0}
 #ni-fab-stage{white-space:nowrap}
 #ni-fab-ring{display:none !important}
-#ni-popup-wrap{position:fixed !important;left:0 !important;top:0 !important;width:100vw !important;height:100vh !important;z-index:2147483645 !important;pointer-events:none;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box}
+#ni-popup-wrap{position:fixed !important;left:0 !important;top:0 !important;width:100vw !important;height:100vh !important;z-index:2147483645 !important;pointer-events:none;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box}
 #ni-popup-overlay{position:absolute;inset:0;background:rgba(34,26,18,.48);backdrop-filter:blur(3px);cursor:pointer;display:none}
 #ni-popup-wrap{
   --pop-paper:#FAF4E6;--pop-paper-deep:#F0E7D4;--pop-paper-edge:#DFD3BB;
@@ -6627,10 +6645,11 @@ console.log('[NI-TB] 穿书模式模块已加载');
   --pop-warn:#C75B3A;--pop-warn-soft:rgba(199,91,58,.14);
   --pop-ok:#6B8E3E;--pop-ok-soft:rgba(107,142,62,.14);
   --pop-pivot:#B4713F;--pop-pivot-soft:rgba(180,113,63,.14);
+  --pop-accent-text:#3F7D6B;--pop-warn-text:#C75B3A;--pop-ok-text:#5A7A32;--pop-pivot-text:#9A6033;
   --pop-serif:"Noto Serif SC","Source Han Serif SC","Songti SC","SimSun",Georgia,serif;
   --pop-sans:var(--font-sans,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif);
   position:fixed !important;left:0 !important;top:0 !important;width:100vw !important;height:100vh !important;z-index:2147483645 !important;
-  pointer-events:none;display:flex;align-items:center;justify-content:center;padding:14px;box-sizing:border-box;
+  pointer-events:none;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;
   font-family:var(--pop-sans);color:var(--pop-ink);font-size:14px;line-height:1.5;
 }
 #ni-fab{position:fixed;display:none;align-items:center;justify-content:center;gap:6px;height:36px;min-width:44px;padding:0 14px 0 10px;border-radius:999px;z-index:2147483647;cursor:grab;user-select:none;background:var(--pop-paper,#FAF4E6);color:var(--pop-ink,#3A2E24);border:1px solid var(--pop-rule,#D9CDB6);box-shadow:0 6px 20px rgba(40,25,10,.22);font-size:13px;font-weight:600;white-space:nowrap;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s}
@@ -6640,8 +6659,13 @@ console.log('[NI-TB] 穿书模式模块已加载');
 #ni-fab-stage{white-space:nowrap}
 #ni-fab-ring{display:none}
 #ni-popup-overlay{position:absolute;inset:0;background:rgba(34,26,18,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);cursor:pointer;display:none}
-.ni-popup-panel{pointer-events:auto;position:relative;width:min(1280px,100%);height:calc(100vh - 28px);max-height:none;display:none;flex-direction:column;background:var(--pop-paper);color:var(--pop-ink);border-radius:10px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.12),inset 0 0 0 1px rgba(255,255,255,.5);transform-origin:center center;transform:scale(.96);opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+.ni-popup-panel{pointer-events:auto;position:relative;width:min(1120px,100%);height:min(740px,100%);max-height:none;display:none;flex-direction:column;background:var(--pop-paper);color:var(--pop-ink);border-radius:10px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.45),0 0 0 1px rgba(0,0,0,.12),inset 0 0 0 1px var(--pop-glow,rgba(255,255,255,.5));transform-origin:center center;transform:scale(.96);opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
 .ni-popup-panel.vis{transform:scale(1);opacity:1}
+/* 右上角关闭按钮（点遮罩或按 Esc 也可关闭） */
+.ni-pop-close{position:absolute;top:9px;right:11px;z-index:6;width:32px;height:32px;padding:0;border-radius:50%;border:1px solid var(--pop-rule);background:var(--pop-paper);color:var(--pop-ink-2);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.ni-pop-close:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-pop-close svg{display:block;pointer-events:none}
+.ni-book-right .ni-book-head{padding-right:46px}
 /* 一本摊开的书：左右两页 + 书脊 */
 .ni-book{flex:1;min-height:0;display:flex;position:relative}
 .ni-book-spine{flex:0 0 2px;background:linear-gradient(180deg,transparent,var(--pop-paper-edge) 6%,var(--pop-paper-edge) 94%,transparent);position:relative;z-index:1}
@@ -6659,16 +6683,16 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-book-dev{margin-top:10px;border:1px solid var(--pop-rule);border-radius:8px;padding:10px 12px;background:var(--pop-paper);max-height:34%;display:flex;flex-direction:column;min-height:0;flex-shrink:1}
 .ni-book-dev-hd{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--pop-ink-2);margin-bottom:6px;flex-shrink:0}
 .ni-book-dev-hd b{font-weight:700;color:var(--pop-ink)}
-.ni-book-dev-tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--pop-ok-soft);color:var(--pop-ok);font-weight:600;white-space:nowrap}
-.ni-book-dev-tag.empty{background:var(--pop-paper-deep);color:var(--pop-ink-3)}
+.ni-book-dev-tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--pop-ok-soft);color:var(--pop-ok-text);font-weight:600;white-space:nowrap}
+.ni-book-dev-tag.empty{background:var(--pop-paper-deep);color:var(--pop-ink-2)}
 .ni-book-dev-hint{margin-left:auto;font-size:11px;color:var(--pop-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ni-book-dev-body{flex:1;min-height:0;overflow-y:auto;font-size:13px;line-height:1.65;color:var(--pop-ink-2);scrollbar-width:thin;scrollbar-color:var(--pop-paper-edge) transparent}
 .ni-book-dev-body b{color:var(--pop-ink)}
 .ni-book-dev-body details summary{cursor:pointer;color:var(--pop-ink-3);font-size:12px}
 /* 窄屏：上下切页用的标签（宽屏隐藏） */
-.ni-pop-tabs{display:flex;align-items:center;gap:6px;margin:10px 30px 0;padding:4px;border:1px solid var(--pop-rule);border-radius:8px;background:var(--pop-paper-deep);flex-shrink:0}
+.ni-pop-tabs{display:flex;align-items:center;gap:6px;margin:10px 52px 0 30px;padding:4px;border:1px solid var(--pop-rule);border-radius:8px;background:var(--pop-paper-deep);flex-shrink:0}
 .ni-pop-tab{flex:1;text-align:center;padding:7px 10px;border-radius:6px;font-size:14px;font-weight:600;color:var(--pop-ink-2);cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
-.ni-pop-tab.cur{background:var(--pop-paper);color:var(--pop-accent);box-shadow:0 1px 3px rgba(60,40,20,.12)}
+.ni-pop-tab.cur{background:var(--pop-paper);color:var(--pop-accent-text);box-shadow:0 1px 3px rgba(60,40,20,.12)}
 .ni-pop-tab-hint{display:none}
 .ni-popup-panel.ni-book-wide .ni-pop-tabs{display:none}
 .ni-pop-page{display:none;flex:1;min-height:0;flex-direction:column}
@@ -6677,7 +6701,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 /* 左页：阶段目录 */
 .ni-pop-stage-row{display:flex;align-items:center;gap:8px;padding:6px 10px;margin-bottom:8px;border:1px dashed var(--pop-rule);border-radius:8px;font-size:13px;color:var(--pop-ink-2);cursor:default;flex-shrink:0}
 .ni-stage-lbl{color:var(--pop-ink-3);flex-shrink:0}
-.ni-stage-val{color:var(--pop-accent);font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ni-stage-val{color:var(--pop-accent-text);font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ni-stage-drop{display:none;flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--pop-paper-edge) transparent}
 .ni-stage-drop.vis{display:flex;flex-direction:column}
 .ni-popup-panel.ni-book-wide .ni-stage-drop{display:flex}
@@ -6685,12 +6709,12 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-stage-drop::-webkit-scrollbar-thumb,.ni-node-list::-webkit-scrollbar-thumb,.ni-infer-items::-webkit-scrollbar-thumb{background:var(--pop-paper-edge);border-radius:8px}
 .ni-stage-opt{display:flex;align-items:center;gap:10px;padding:9px 10px;font-size:15px;color:var(--pop-ink);cursor:pointer;border-bottom:1px dashed var(--pop-rule);border-left:3px solid transparent;transition:background .15s}
 .ni-stage-opt:hover{background:var(--pop-paper-deep)}
-.ni-stage-opt.active{background:var(--pop-accent-soft);color:var(--pop-accent);font-weight:600;border-left-color:var(--pop-accent)}
+.ni-stage-opt.active{background:var(--pop-accent-soft);color:var(--pop-accent-text);font-weight:600;border-left-color:var(--pop-accent)}
 .ni-sdot{width:7px;height:7px;border-radius:50%;background:var(--pop-paper-edge);flex-shrink:0}
 .ni-stage-opt.active .ni-sdot{background:var(--pop-accent)}
 .ni-stage-opt-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ni-stage-dev{margin-left:auto;display:inline-flex;gap:8px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
-.ni-stage-dev .d-ok{color:var(--pop-ok)}.ni-stage-dev .d-warn{color:var(--pop-warn)}.ni-stage-dev .d-done{color:var(--pop-ink-3)}
+.ni-stage-dev .d-ok{color:var(--pop-ok-text)}.ni-stage-dev .d-warn{color:var(--pop-warn-text)}.ni-stage-dev .d-done{color:var(--pop-ink-3)}
 .ni-list-pagination{font-size:12px;color:var(--pop-ink-2);margin:4px 0}
 /* 右页：剧情条目 */
 .ni-col-hd{display:grid;grid-template-columns:34px 58px minmax(0,1fr) auto auto;gap:8px;padding:4px 8px 8px 12px;font-size:11px;letter-spacing:.08em;color:var(--pop-ink-3);border-bottom:1px solid var(--pop-rule);flex-shrink:0}
@@ -6708,24 +6732,24 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-node-row.is-done .ni-nr-num{opacity:.45}
 .ni-nr-num{font-size:12px;color:var(--pop-ink-3);padding-top:3px;font-variant-numeric:tabular-nums}
 .ni-nr-tag{display:inline-block;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;text-align:center;letter-spacing:.04em;margin-top:1px;white-space:nowrap}
-.ni-tag-main{background:var(--pop-accent-soft);color:var(--pop-accent)}
-.ni-tag-sub{background:var(--pop-pivot-soft);color:var(--pop-pivot)}
-.ni-tag-pivot{background:var(--pop-warn-soft);color:var(--pop-warn)}
+.ni-tag-main{background:var(--pop-accent-soft);color:var(--pop-accent-text)}
+.ni-tag-sub{background:var(--pop-pivot-soft);color:var(--pop-pivot-text)}
+.ni-tag-pivot{background:var(--pop-warn-soft);color:var(--pop-warn-text)}
 .ni-nr-title-blk{min-width:0;display:flex;flex-direction:column;gap:4px}
 .ni-nr-title{font-size:15px;line-height:1.4;color:var(--pop-ink);font-weight:500;word-break:break-word}
 .ni-nr-meta{display:flex;flex-wrap:wrap;gap:6px}
 .ni-nr-meta-item{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--pop-ink-2);background:var(--pop-paper-deep);border-radius:6px;padding:1px 7px;line-height:1.5}
 .ni-nr-dev{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;line-height:1.6;white-space:nowrap}
-.ni-nr-dev-triggered{background:var(--pop-ok-soft);color:var(--pop-ok)}
-.ni-nr-dev-blocked{background:var(--pop-warn-soft);color:var(--pop-warn)}
-.ni-nr-dev-pending{background:var(--pop-paper-deep);color:var(--pop-ink-3)}
+.ni-nr-dev-triggered{background:var(--pop-ok-soft);color:var(--pop-ok-text)}
+.ni-nr-dev-blocked{background:var(--pop-warn-soft);color:var(--pop-warn-text)}
+.ni-nr-dev-pending{background:var(--pop-paper-deep);color:var(--pop-ink-2)}
 .ni-nr-dev-done{background:var(--pop-paper-deep);color:var(--pop-ink-2)}
-.ni-nr-pick-go{grid-column:4;align-self:center;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--pop-accent);color:#fff;font-weight:600;letter-spacing:.04em;white-space:nowrap}
-.ni-nr-pick-go.ni-nr-pick-locked{background:var(--pop-paper-deep);color:var(--pop-ink-3);font-weight:500}
+.ni-nr-pick-go{grid-column:4;align-self:center;font-size:12px;padding:3px 10px;border-radius:999px;background:var(--pop-accent);color:var(--pop-on-accent,#fff);font-weight:600;letter-spacing:.04em;white-space:nowrap}
+.ni-nr-pick-go.ni-nr-pick-locked{background:var(--pop-paper-deep);color:var(--pop-ink-2);font-weight:500}
 .ni-nr-status{grid-column:5;justify-self:end;padding-top:2px}
 .ni-nr-chk{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:1.5px solid var(--pop-rule);background:var(--pop-paper);font-size:12px;color:transparent;transition:all .18s;pointer-events:none}
 .ni-node-row.is-active .ni-nr-chk{pointer-events:auto;border-color:var(--pop-accent)}
-.ni-nr-chk.checked{background:var(--pop-accent);border-color:var(--pop-accent);color:#fff!important;text-shadow:none!important}
+.ni-nr-chk.checked{background:var(--pop-accent);border-color:var(--pop-accent);color:var(--pop-on-accent,#fff)!important;text-shadow:none!important}
 .ni-nr-chk .ni-nr-dot{display:inline-block}
 .ni-nr-dot{display:inline-block;width:8px;height:8px;border-radius:50%}
 .ni-nr-dot-green{background:var(--pop-ok);box-shadow:0 0 0 3px var(--pop-ok-soft)}
@@ -6736,43 +6760,43 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-nd-section{display:flex;flex-direction:column;gap:3px;margin-bottom:4px}
 .ni-nd-event{display:flex;align-items:flex-start;gap:8px;line-height:1.6}
 .ni-nd-event-num{flex-shrink:0;width:18px;height:18px;border-radius:50%;background:var(--pop-paper-edge);color:var(--pop-ink-2);font-size:11px;display:inline-flex;align-items:center;justify-content:center;font-weight:600;margin-top:2px}
-.ni-nd-foreshadow{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--pop-pivot);background:var(--pop-pivot-soft);border-radius:6px;padding:1px 7px;margin:2px 4px 0 0}
+.ni-nd-foreshadow{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--pop-pivot-text);background:var(--pop-pivot-soft);border-radius:6px;padding:1px 7px;margin:2px 4px 0 0}
 .ni-node-row.ni-pickable{cursor:pointer}
 .ni-node-row.ni-pickable:hover{box-shadow:inset 0 0 0 1.5px var(--pop-accent)}
 .ni-node-row.ni-pickable .ni-nr-chk{pointer-events:none}
 /* 右页底部操作区 */
 .ni-rcp-nav{display:flex;align-items:center;gap:8px;padding:10px 0 0;margin-top:8px;border-top:1px solid var(--pop-rule);flex-shrink:0}
 .ni-pop-nav-btn{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--pop-paper);border:1px solid var(--pop-rule);color:var(--pop-ink-2);cursor:pointer;transition:all .15s;flex-shrink:0}
-.ni-pop-nav-btn:hover{border-color:var(--pop-accent);color:var(--pop-accent);background:var(--pop-accent-soft)}
+.ni-pop-nav-btn:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
 .ni-pop-nav-btn.disabled{opacity:.35;pointer-events:none}
 .ni-pop-nav-mid{flex:1;display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
 .ni-pop-nav-prog{font-size:14px;color:var(--pop-ink-2);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ni-pop-nav-prog strong{color:var(--pop-ink);font-weight:700}
 .ni-act-btn{display:inline-flex;align-items:center;gap:5px;padding:6px 14px;border-radius:8px;border:1px solid var(--pop-rule);background:var(--pop-paper);font-size:13.5px;color:var(--pop-ink);cursor:pointer;transition:all .15s;white-space:nowrap;font-weight:600}
-.ni-act-btn:hover{border-color:var(--pop-accent);color:var(--pop-accent);background:var(--pop-accent-soft)}
+.ni-act-btn:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
 .ni-act-btn.loading{opacity:.6;pointer-events:none}
-.ni-act-btn.paused{border-color:var(--pop-pivot);color:var(--pop-pivot);background:var(--pop-pivot-soft)}
+.ni-act-btn.paused{border-color:var(--pop-pivot);color:var(--pop-pivot-text);background:var(--pop-pivot-soft)}
 .ni-pick-bar{display:flex;align-items:center;gap:10px;padding:8px 0 0;flex-shrink:0}
 .ni-pick-btn{flex-shrink:0}
 .ni-pick-hint{flex:1;min-width:0;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
-.ni-pick-hint.ok{color:var(--pop-ok)}
-.ni-pick-bar.picking .ni-pick-btn{border-color:var(--pop-accent);background:var(--pop-accent);color:#fff}
+.ni-pick-hint.ok{color:var(--pop-ok-text)}
+.ni-pick-bar.picking .ni-pick-btn{border-color:var(--pop-accent);background:var(--pop-accent);color:var(--pop-on-accent,#fff)}
 .ni-infer-sec{display:none;margin-top:6px;border-top:1px dashed var(--pop-rule);flex-shrink:1;min-height:0;display:none}
 .ni-infer-sec.vis{display:flex;flex-direction:column;max-height:34%}
 .ni-infer-tog{display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;font-size:13px;color:var(--pop-ink-2);flex-shrink:0}
-.ni-infer-tog:hover{color:var(--pop-accent)}
+.ni-infer-tog:hover{color:var(--pop-accent-text)}
 .ni-infer-lbl{font-size:13px;color:inherit;letter-spacing:0}
 .ni-infer-items{display:none;flex-direction:column;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--pop-paper-edge) transparent}
 .ni-infer-items.vis{display:flex}
 .ni-infer-item{display:flex;align-items:flex-start;gap:10px;padding:8px 6px;border-bottom:1px dashed var(--pop-rule);cursor:pointer;border-radius:6px}
 .ni-infer-item:last-child{border-bottom:none}
 .ni-infer-item:hover{background:var(--pop-paper-deep)}
-.ni-infer-idx{flex-shrink:0;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--pop-accent);border:1px solid var(--pop-rule);background:var(--pop-paper)}
+.ni-infer-idx{flex-shrink:0;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--pop-accent-text);border:1px solid var(--pop-rule);background:var(--pop-paper)}
 .ni-infer-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .ni-infer-tag{display:inline-flex;align-items:center;align-self:flex-start;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px}
-.ni-itag-canon{background:var(--pop-accent-soft);color:var(--pop-accent)}
-.ni-itag-diverge{background:var(--pop-pivot-soft);color:var(--pop-pivot)}
-.ni-itag-break{background:var(--pop-warn-soft);color:var(--pop-warn)}
+.ni-itag-canon{background:var(--pop-accent-soft);color:var(--pop-accent-text)}
+.ni-itag-diverge{background:var(--pop-pivot-soft);color:var(--pop-pivot-text)}
+.ni-itag-break{background:var(--pop-warn-soft);color:var(--pop-warn-text)}
 .ni-infer-title{font-size:14px;font-weight:600;color:var(--pop-ink);line-height:1.4}
 .ni-infer-desc{font-size:13px;color:var(--pop-ink-2);line-height:1.6}
 .ni-rcp-footer{display:flex;gap:18px;padding:8px 0 0;margin-top:8px;border-top:1px solid var(--pop-rule);font-size:13px;color:var(--pop-ink-2);flex-shrink:0}

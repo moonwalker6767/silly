@@ -1527,9 +1527,12 @@
 
 /* ---- Bottom Nav ----*/
 .ni-btm-nav { display: flex; border-top: .5px solid var(--color-border-tertiary); background: var(--color-background-primary); flex-shrink: 0; }
-.ni-nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px; cursor: pointer; border: none; background: transparent; color: var(--color-text-secondary); font-weight: 500; font-size: 10px; min-height: 50px; transition: color .15s; font-family: var(--font-sans, sans-serif); }
-.ni-nav-btn.on { color: var(--ni-primary, #A0445E); }
-.ni-nav-btn i { font-size: 19px; }
+/* 底栏导航：未选中项直接用正文色（次级色在米黄/浅绿纸底上偏淡），选中项用主题色 + 图标胶囊底 */
+.ni-nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 5px; cursor: pointer; border: none; background: transparent; color: var(--color-text-primary); font-weight: 600; font-size: 11.5px; line-height: 1.25; min-height: 54px; transition: color .15s; font-family: var(--font-sans, sans-serif); }
+#ni-app.ni-app .ni-btm-nav .ni-nav-btn { color: var(--color-text-primary); }
+#ni-app.ni-app .ni-btm-nav .ni-nav-btn.on { color: var(--ni-primary, #3F7D6B); color: color-mix(in srgb, var(--ni-primary, #3F7D6B) 80%, var(--color-text-primary, #3A2E24)); font-weight: 700; }
+.ni-nav-btn i { font-size: 20px; line-height: 1; padding: 3px 11px; border-radius: 999px; transition: background .15s, color .15s; }
+.ni-nav-btn.on i { background: var(--ni-primary-soft, rgba(63,125,107,.12)); }
 
 /* 注入设置折叠标题*/
 .ni-ctitle-toggle {
@@ -1789,8 +1792,8 @@
 
 /* 底栏导航手机端收紧*/
 .ni-btm-nav { gap: 0; }
-.ni-nav-btn { padding: 8px 4px; flex: 1; font-size: 11px; }
-.ni-nav-btn i { font-size: 16px; display: block; margin-bottom: 2px; }
+.ni-nav-btn { padding: 6px 2px 5px; flex: 1; font-size: 11px; }
+.ni-nav-btn i { font-size: 18px; display: block; padding: 3px 9px; margin-bottom: 0; }
 
 /* ============================================================
  阶段划分面板
