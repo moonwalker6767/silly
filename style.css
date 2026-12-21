@@ -4245,3 +4245,32 @@ select.ni-modal-input {
 .ni-api-profile-row select:focus { border-color: var(--ni-primary-focus); }
 .ni-api-profile-row .ni-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
 #ni-vec-import-ext-btn { margin-top: 10px; }
+
+/* ============================================================
+   v1.2.1 可读性修正：醒目的开关、工具栏内的 API 方案下拉
+   ============================================================ */
+/* 开关：轨道显示出来，开=绿色、关=灰色，文字加粗 */
+.ni-app .ni-switch-track { display: inline-block; width: 36px; height: 20px; border-radius: 10px; background: var(--ni-success, #1D9E75); vertical-align: middle; }
+.ni-app .ni-switch-knob { top: 2px; left: 18px; width: 16px; height: 16px; }
+.ni-app .ni-switch-row.ni-switch-off .ni-switch-track { background: #9AA0A6; }
+.ni-app .ni-switch-row.ni-switch-off .ni-switch-track .ni-switch-knob { left: 2px; }
+.ni-app .ni-switch-txt { font-weight: 700; font-size: 12px; color: var(--ni-success-text, #0F6E56) !important; }
+.ni-app .ni-switch-row.ni-switch-off .ni-switch-txt { color: var(--color-text-tertiary, #8A8A8A) !important; }
+/* 设置面板里的小方框勾选：放大、勾选后用主色填满 */
+.ni-app .ni-cfg-chk { width: 18px; height: 18px; border-width: 1px; border-radius: 5px; }
+.ni-app .ni-cfg-chk i { font-size: 13px; }
+.ni-app input[type="checkbox"]:checked + .ni-cfg-chk { background: var(--ni-primary, #A0445E) !important; border-color: var(--ni-primary, #A0445E) !important; }
+.ni-app input[type="checkbox"]:checked + .ni-cfg-chk i { color: #fff !important; }
+.ni-app .ni-toggle-label, .ni-app .ni-toggle-wrap { cursor: pointer; }
+/* 工具栏里的 API 方案下拉 */
+.ni-api-profile-row.ni-api-profile-main {
+  margin: 0; padding: 0 2px 0 6px; flex: 0 1 220px; min-width: 120px;
+  border: 1px solid var(--ni-primary-border, #DDB5C0); border-radius: 6px;
+  background: var(--color-background-primary, #fff);
+}
+.ni-api-profile-row.ni-api-profile-main > i { color: var(--ni-primary); }
+.ni-api-profile-row.ni-api-profile-main .ni-api-profile-sel {
+  border: none; background: transparent; height: 26px; padding: 0 4px;
+  font-weight: 600; color: var(--color-text-primary);
+}
+.ni-api-profile-hint { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }

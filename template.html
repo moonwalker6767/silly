@@ -39,6 +39,9 @@
         </div>
         <div class="ni-tool-row">
           <button class="ni-icon-btn" id="ni-clean-cfg-btn" title="API 设置"><i class="ti ti-settings"></i></button>
+          <span class="ni-api-profile-row ni-api-profile-main" data-api-kind="clean" title="API 方案：选择之前保存过的接口 / Key / 模型">
+            <i class="ti ti-plug"></i><select class="ni-api-profile-sel" aria-label="清洗 API 方案"></select>
+          </span>
           <button class="ni-icon-btn" id="ni-prompt-btn" title="编辑提示词"><i class="ti ti-code"></i></button>
           <!-- 静止态：开始/续跑按钮-->
           <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-btn-clean" disabled>
@@ -57,8 +60,8 @@
         </div>
         <div class="ni-api-panel" id="ni-clean-api">
           <div class="ni-api-profile-row" data-api-kind="clean">
-            <i class="ti ti-address-book" title="API 方案：保存几套端点 / Key / 模型，一键切换"></i>
-            <select class="ni-api-profile-sel" aria-label="API 方案"></select>
+            <i class="ti ti-address-book" title="API 方案管理：把下面填好的端点 / Key / 模型保存为方案"></i>
+            <span class="ni-api-profile-hint">方案管理：</span>
             <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存为方案（已有方案则覆盖）"><i class="ti ti-device-floppy"></i></button>
             <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名当前方案"><i class="ti ti-pencil"></i></button>
             <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除当前方案"><i class="ti ti-trash"></i></button>
@@ -230,6 +233,9 @@
         <div class="ni-tool-row">
           <button class="ni-icon-btn" id="ni-vec-cfg-btn" title="API 设置"><i class="ti ti-settings"></i></button>
           <button class="ni-icon-btn" id="ni-vec-stage-btn" title="选择阶段"><i class="ti ti-list-check"></i></button>
+          <span class="ni-api-profile-row ni-api-profile-main" data-api-kind="vec" title="API 方案：选择之前保存过的接口 / Key / 模型">
+            <i class="ti ti-plug"></i><select class="ni-api-profile-sel" aria-label="向量 API 方案"></select>
+          </span>
           <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-btn-vec">
             <i class="ti ti-vector"></i>开始向量化
           </button>
@@ -248,8 +254,8 @@
         </div>
         <div class="ni-api-panel" id="ni-vec-api">
           <div class="ni-api-profile-row" data-api-kind="vec">
-            <i class="ti ti-address-book" title="API 方案：保存几套端点 / Key / 模型，一键切换"></i>
-            <select class="ni-api-profile-sel" aria-label="API 方案"></select>
+            <i class="ti ti-address-book" title="API 方案管理：把下面填好的端点 / Key / 模型保存为方案"></i>
+            <span class="ni-api-profile-hint">方案管理：</span>
             <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存为方案（已有方案则覆盖）"><i class="ti ti-device-floppy"></i></button>
             <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名当前方案"><i class="ti ti-pencil"></i></button>
             <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除当前方案"><i class="ti ti-trash"></i></button>

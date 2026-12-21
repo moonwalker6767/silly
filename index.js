@@ -589,6 +589,12 @@ function niLoadSettings() {
     }
     niUpgradeLegacyTbDefaultPrompts(saved);
     if (niUpgradeRoleplayPrompt(saved)) saveSettingsDebounced();
+    // v1.2.0 初版把默认主题换成了雾白；改回蔷薇默认，并把当时写入的雾白配色清掉
+    if (saved.themePreset === 'midnight') saved.themePreset = 'default';
+    if ((saved.themePreset || 'default') === 'default' && String(saved.themePrimary || '').toUpperCase() === '#5B6CFF') {
+        ['Primary', 'Success', 'Pivot', 'Warning', 'Background', 'Text'].forEach(k => { delete saved[`theme${k}`]; });
+        saveSettingsDebounced();
+    }
 
     // 还原轻量运行状态与当前小说标识；持久化阶段索引由独立 stages 文件加载
     if (saved._stageStates) S.stageStates = saved._stageStates;
