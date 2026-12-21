@@ -170,7 +170,11 @@ import {
 
 import {
     NI_SOURCE_MODE_EXT,
+    NI_CHAR_SOURCE_OPTIONS,
+    NI_SOURCE_HINTS,
+    NI_SOURCE_MODE_LORE_AI,
     NI_SOURCE_MODE_OPTIONS,
+    niNormalizeSourceMode,
     NI_STYLE_SOURCE_OPTIONS,
     niNormalizeStyleSourceMode,
     niGetPresetEntries,
@@ -330,7 +334,7 @@ const DEFAULT_SETTINGS = {
     tbRestoreAfterPluginEnable: false,
     novelLibrary: [],     // 小说快照库 [{name, key, snapshot}]
     // 世界设定注入设置
-    worldSourceMode: 'ext',   // 'ext'=本扩展提取 | 'lore'=角色卡世界书 | 'both'=两者合并
+    worldSourceMode: 'ext',   // 'ext'=AI生成 | 'lore-ai'=参考世界书再生成 | 'lore'=直接用世界书(不注入)
     charSourceMode: 'ext',    // 角色人设来源，同上
     worldLoreIds:   [],       // 选中的世界书条目 id
     worldInjPos:   2,   // 默认主提示前
@@ -1017,11 +1021,7 @@ function niSyncSourceModeUi(mode, pickerId, hintId, hints = null) {
     if (picker) picker.hidden = mode === NI_SOURCE_MODE_EXT || mode === 'ai';
     const hint = q(hintId);
     if (hint) {
-        hint.textContent = hints?.[mode] ?? (mode === NI_SOURCE_MODE_EXT
-            ? '使用本扩展从原著中提取的结果。'
-            : mode === 'lore'
-                ? '只注入下方勾选的世界书条目。'
-                : '本扩展提取结果与勾选的世界书条目一起注入。');
+        hint.textContent = hints?.[mode] ?? NI_SOURCE_HINTS[mode] ?? NI_SOURCE_HINTS[NI_SOURCE_MODE_EXT];
     }
 }
 
@@ -1083,7 +1083,7 @@ function niBindLoreSourceControls() {
         niSyncSourceModeUi(mode, '#ni-char-lore-picker', '#ni-char-source-hint');
         niRefreshLoreSourcePickers({ refresh: mode !== NI_SOURCE_MODE_EXT });
         saveSettingsDebounced();
-    });
+    }, NI_CHAR_SOURCE_OPTIONS);
     niBindSourceModeSelect('#ni-world-source-mode', mode => {
         cfg().worldSourceMode = mode;
         niSyncSourceModeUi(mode, '#ni-world-lore-picker', '#ni-world-source-hint');
@@ -1104,8 +1104,8 @@ function niBindLoreSourceControls() {
         }
     });
     const saved = extension_settings[EXT_NAME] || {};
-    sv('#ni-world-source-mode', saved.worldSourceMode ?? DEFAULT_SETTINGS.worldSourceMode);
-    sv('#ni-char-source-mode',  saved.charSourceMode  ?? DEFAULT_SETTINGS.charSourceMode);
+    sv('#ni-world-source-mode', niNormalizeSourceMode(saved.worldSourceMode) ?? DEFAULT_SETTINGS.worldSourceMode);
+    sv('#ni-char-source-mode',  niNormalizeSourceMode(saved.charSourceMode)  ?? DEFAULT_SETTINGS.charSourceMode);
     sv('#ni-style-source-mode', niNormalizeStyleSourceMode(saved.styleSourceMode));
 }
 
@@ -1334,7 +1334,7 @@ function syncSettingsToUI() {
     sv('#ni-world-inj-pos',  cfg.worldInjPos   ?? DEFAULT_SETTINGS.worldInjPos);
     sv('#ni-world-inj-depth',cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth);
     sv('#ni-world-inj-role', cfg.worldInjRole  ?? DEFAULT_SETTINGS.worldInjRole);
-    sv('#ni-world-source-mode', cfg.worldSourceMode ?? DEFAULT_SETTINGS.worldSourceMode);
+    sv('#ni-world-source-mode', niNormalizeSourceMode(cfg.worldSourceMode) ?? DEFAULT_SETTINGS.worldSourceMode);
     cfg.styleSourceMode = niNormalizeStyleSourceMode(cfg.styleSourceMode);
     sv('#ni-char-source-mode',  cfg.charSourceMode  ?? DEFAULT_SETTINGS.charSourceMode);
     niRefreshLoreSourcePickers();
@@ -2347,6 +2347,7 @@ const {
     niTbPeekPendingAdvancePrompt,
     niTbConsumePendingAdvancePrompt,
     niTbResetPromptRuntimeState,
+    niTbConsumePendingPickInjection,
 } = createTransbookController({
     state: S,
     defaultSettings: DEFAULT_SETTINGS,
@@ -3541,6 +3542,12 @@ const {
         defaultCategories: WORLD_DEFAULT_CATEGORIES,
         extractPrompt: WORLD_EXTRACT_PROMPT,
         shrinkPrompt: WORLD_SHRINK_PROMPT,
+        // 「参考世界书条目再生成」时，把勾选的条目作为参考带给 AI
+        getLoreReference: () => {
+            const cfg = extension_settings[EXT_NAME] || {};
+            if (cfg.worldSourceMode !== NI_SOURCE_MODE_LORE_AI) return '';
+            return niBuildWorldLoreText();
+        },
         responseLength: WORLD_RESPONSE_LENGTH,
         lengthRetries: WORLD_LENGTH_RETRIES,
     },
@@ -3794,10 +3801,7 @@ async function onPromptReady(eventData) {
         });
         doInject(`${EXT_NAME}_char`, charContent, charPos, charDepth, charRole);
     }
-    if (!charLines.length && cfg.charSourceMode === NI_SOURCE_MODE_LORE) {
-        const loreOnly = niBuildCharLoreText();
-        if (loreOnly) doInject(`${EXT_NAME}_char`, loreOnly, charPos, charDepth, charRole);
-    }
+    // 来源为「直接使用角色卡世界书」时不注入：酒馆自己已经注入这些条目
 
     // ④ 世界设定注入
     const worldPos   = cfg.worldInjPos   ?? DEFAULT_SETTINGS.worldInjPos;
@@ -3925,6 +3929,9 @@ function niSyncTransBookToggleUI() {
     const stateTxt = q('#ni-tb-state');
     if (chk) chk.checked = enabled;
     if (stateTxt) stateTxt.textContent = enabled ? '开' : '关';
+    // 与插件总开关 (#ni-plugin-switch-row) 相同的显隐驱动：模板上默认带 ni-switch-off，
+    // 仅在开启时移除该类。样式表按 .ni-switch-off 定义，无需新增 ni-switch-on 类。
+    q('#ni-tb-switch-row')?.classList.toggle('ni-switch-off', !enabled);
 }
 
 function niSetTransBookMode(enabled) {
@@ -5399,6 +5406,9 @@ window.syncSettingsToUI = _niSyncSettingsToUIPatched;
 // 直接在 CHAT_COMPLETION_PROMPT_READY 上追加一个独立监听
 // 注意：此处不再重复 import，而是直接追加到 eventData.chat，
 // 与 onPromptReady 内 doInject 的 fallback 逻辑一致，避免双重 import 开销。
+// 「选取条目注入」走 setExtensionPrompt 兜底槽位时，需要下一轮把该槽位清空，
+// 保证只注入一次（eventData.chat 路径本身就是一次性的）。
+let _niPickPromptFallbackPending = false;
 jQuery(document).ready(function () {
     if (typeof eventSource !== 'undefined' && typeof event_types !== 'undefined') {
         eventSource.on(event_types.CHAT_COMPLETION_PROMPT_READY, async (eventData) => {
@@ -5417,14 +5427,27 @@ jQuery(document).ready(function () {
                 content = niApplyUserSubstitution(content);
                 if (!content.trim()) {
                     setExtensionPromptFn?.(slotKey, '', 1, 1, true, 0);
-                    return;
+                    return false;
                 }
                 if (eventData?.chat && Array.isArray(eventData.chat)) {
                     niInsertIntoEventChat(eventData.chat, content, 1, 1, 0);
+                    return false;
                 } else if (setExtensionPromptFn) {
                     setExtensionPromptFn(slotKey, content, 1, 1, true, 0);
+                    return true;
                 }
+                return false;
             };
+
+            // ── 选取条目注入：用户在留台单里手动挑选的剧情条目，只对本轮生效 ──
+            // 即使穿书提示词处于暂停状态，也按用户明确的手动选择注入本轮。
+            const pickInjection = niTbConsumePendingPickInjection();
+            if (pickInjection) {
+                _niPickPromptFallbackPending = _inject(`${EXT_NAME}_tb_pick`, pickInjection);
+            } else if (_niPickPromptFallbackPending) {
+                _inject(`${EXT_NAME}_tb_pick`, '');
+                _niPickPromptFallbackPending = false;
+            }
 
             const immersionAppend = niTbGetImmersionAppend(cfg);
             const pausedPromptSlots = niResolvePausedTransbookPromptSlots({
@@ -5546,25 +5569,17 @@ console.log('[NI-TB] 穿书模式模块已加载');
     }
     function niPopEsc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
-    // ── 条形码 ──
-    function niPopBuildBarcode() {
-        const bc = q('ni-pop-barcode');
-        if (!bc || bc.children.length) return;
-        [2,1,3,1,2,4,1,2,3,1,4,2,1,3,2,1,4,1,2,3].forEach(w => {
-            const s = document.createElement('span');
-            s.style.cssText = 'width:' + w + 'px;height:32px';
-            bc.appendChild(s);
-        });
-    }
-
     // ── 状态 ──
     let _popOpen = false;
     let _popInferring = false;
     let _popInferExp = true;
     let _popStageOpen = false;
+    let _popPage = 'stage';   // 'stage'=阶段目录 | 'node'=主线/支线/转折
     let _popCurIdx = 0;   // 当前节点索引
     let _popStagePage = 1;
     let _popNodePage = 1;
+    let _popPickMode = false;   // 选取条目注入：在节点列表里挑一条剧情
+    let _popPickNotice = '';    // 选取成功后的提示文案
     const NI_POP_NODE_PAGE_SIZE = NI_STAGE_PAGE_SIZE_DEFAULT;
 
     function niPopGetStagePageSize() {
@@ -5763,7 +5778,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
             const row = document.createElement('div');
             row.id = 'ni-pop-nr' + gi;
-            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus;
+            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus + (_popPickMode ? ' ni-pickable' : '');
             row.innerHTML =
                 '<span class="ni-nr-num">' + String(i+1).padStart(2,'0') + '</span>' +
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
@@ -5774,11 +5789,16 @@ console.log('[NI-TB] 穿书模式模块已加载');
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
                   '</div>' : '') +
                 '</span>' +
+                (_popPickMode ? '<span class="ni-nr-pick-go">注入</span>' : '') +
                 '<span class="ni-nr-status" title="' + statusTitle + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
 
-            row.title = isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点';
+            row.title = _popPickMode ? '点击将这条剧情注入下一轮' : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
             row.addEventListener('click', function(e) {
                 e.preventDefault();
+                if (_popPickMode) {
+                    niPopPickNodeForInjection(gi);
+                    return;
+                }
                 if (n.locked) return;
                 if (!e.target.closest('.ni-nr-chk')) {
                     niPopSetActive(gi, { archivePrior: true });
@@ -5962,13 +5982,104 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSyncFt(view.nodes);
         niPopSyncNav(view.nodes, _popCurIdx);
         niPopSyncSub(nodes, stages, _popCurIdx);
-        niPopSyncTime();
-        niPopBuildBarcode();
+    }
+
+    // ── 目录 / 节点 两页切换 ──
+    function niPopSetPage(page, { render = true } = {}) {
+        const next = page === 'node' ? 'node' : 'stage';
+        const changed = next !== _popPage;
+        _popPage = next;
+        _popStageOpen = next === 'stage';
+        if (next === 'stage' && _popPickMode) {
+            _popPickMode = false;
+            niPopSyncPickUI();
+        }
+        ['stage', 'node'].forEach(name => {
+            q('ni-pop-page-' + name)?.classList.toggle('cur', name === next);
+        });
+        q('ni-pop-tabs')?.querySelectorAll('.ni-pop-tab').forEach(tab => {
+            tab.classList.toggle('cur', tab.dataset.page === next);
+        });
+        if (next === 'node') {
+            const drop = q('ni-pop-stage-drop');
+            if (drop) { drop.classList.remove('vis'); drop.innerHTML = ''; }
+        } else if (render) {
+            niPopRender({ alignStagePage: changed, alignNodePage: false });
+        }
+        if (next === 'stage') q('ni-pop-stage-drop')?.classList.add('vis');
+    }
+
+    // ── 选取条目注入：点击按键进入选取态，再点当前阶段列表中的一条剧情注入下一轮 ──
+    function niPopSyncPickUI() {
+        const bar = q('ni-pick-bar');
+        const lbl = q('ni-pop-pick-lbl');
+        const hint = q('ni-pop-pick-hint');
+        if (bar) bar.classList.toggle('picking', _popPickMode);
+        if (lbl) lbl.textContent = _popPickMode ? '✕ 取消选取' : '✎ 选取条目注入';
+        if (hint) {
+            hint.textContent = _popPickMode
+                ? '请点击当前阶段列表中的一条剧情，注入下一轮'
+                : (_popPickNotice || '选取当前阶段的一条剧情注入下一轮');
+            hint.classList.toggle('ok', !_popPickMode && !!_popPickNotice);
+        }
+    }
+
+    function niPopTogglePickMode(force) {
+        const next = typeof force === 'boolean' ? force : !_popPickMode;
+        if (next) {
+            const { nodes } = niPopGetState();
+            if (!nodes.length) return;
+            _popPickNotice = '';
+            _popPickMode = true;
+            niPopSetPage('node');
+            niPopRender({ alignStagePage: false, alignNodePage: true });
+        } else {
+            _popPickMode = false;
+            niPopRender({ alignStagePage: false, alignNodePage: false });
+        }
+        niPopSyncPickUI();
+    }
+
+    function niPopPickNodeForInjection(gi) {
+        const { nodes } = niPopGetState();
+        const node = nodes[gi];
+        if (!node || node.locked) return;
+        if (typeof window.niTbSetPendingPickInjection !== 'function') {
+            console.error('[NI] 选取条目注入失败：主状态控制器未就绪');
+            return;
+        }
+        const prompt = window.niTbSetPendingPickInjection(node, nodes);
+        if (!prompt) return;
+        _popPickMode = false;
+        _popPickNotice = `已选取「${node.title || '未命名节点'}」，将注入下一轮`;
+        niPopRender({ alignStagePage: false, alignNodePage: false });
+        niPopSyncPickUI();
+    }
+
+    // 在留台单正文上左右滑动切换两页
+    function niPopBindSwipe() {
+        const body = q('ni-popup-panel')?.querySelector('.ni-rcp-body');
+        if (!body || body.dataset.swipeBound) return;
+        body.dataset.swipeBound = '1';
+        let x0 = null, y0 = null;
+        body.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+        body.addEventListener('pointerup', e => {
+            if (x0 == null) return;
+            const dx = e.clientX - x0, dy = e.clientY - y0;
+            x0 = null;
+            if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            niPopSetPage(dx > 0 ? 'node' : 'stage');
+        });
+        q('ni-pop-tabs')?.querySelectorAll('.ni-pop-tab').forEach(tab => {
+            tab.addEventListener('click', () => niPopSetPage(tab.dataset.page));
+        });
     }
 
     // ── 弹窗开关 ──
     function niPopOpen() {
         _popOpen = true;
+        _popPickMode = false;
+        _popPickNotice = '';
         // 主渲染会用同一份快照同步当前预览节点；预览不会改写后台注入节点。
         const fab = q('ni-fab'), panel = q('ni-popup-panel'), overlay = q('ni-popup-overlay');
         if (fab) fab.classList.add('open');
@@ -5987,12 +6098,18 @@ console.log('[NI-TB] 穿书模式模块已加载');
             wrap.style.justifyContent = 'center';
             wrap.style.pointerEvents = 'auto';
         }
-        niPopRender({ alignNodePage: true });
+        niPopSetPage('stage', { render: false });
+        niPopRender({ alignStagePage: true, alignNodePage: false });
+        niPopBindSwipe();
+        niPopSyncPickUI();
         if (typeof window.niTbSyncPauseUI === 'function') window.niTbSyncPauseUI();
     }
     function niPopClose() {
         _popOpen = false;
         _popStageOpen = false;
+        _popPickMode = false;
+        _popPickNotice = '';
+        niPopSyncPickUI();
         const fab = q('ni-fab'), panel = q('ni-popup-panel'), overlay = q('ni-popup-overlay');
         if (fab) fab.classList.remove('open');
         if (panel) { panel.classList.remove('vis'); setTimeout(() => { panel.style.display = 'none'; }, 380); }
@@ -6085,18 +6202,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
     function niPopBindEvents() {
         q('ni-popup-overlay')?.addEventListener('click', niPopClose);
 
-        q('ni-pop-stage-row')?.addEventListener('click', () => {
-            // 弹窗可能持续打开；展开阶段选择前重新读取主模块的最新状态。
-            _popStageOpen = !_popStageOpen;
-            if (_popStageOpen) niPopRender({ alignStagePage: true, alignNodePage: true });
-            else {
-                const drop = q('ni-pop-stage-drop');
-                if (drop) drop.innerHTML = '';
-            }
-            q('ni-pop-stage-drop')?.classList.toggle('vis', _popStageOpen);
-            const arrow = q('ni-pop-stage-arrow')?.querySelector('span');
-            if (arrow) arrow.className = _popStageOpen ? 'ni-arr-us' : 'ni-arr-ds';
-        });
+        q('ni-pop-stage-row')?.addEventListener('click', () => niPopSetPage('stage'));
 
         q('ni-pop-stage-drop')?.addEventListener('click', e => {
             e.stopPropagation();
@@ -6116,15 +6222,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const { nodes } = niPopGetState();
             const firstIdx = nodes.findIndex(node => Number(node.stageIdx) === stageIdx);
             if (firstIdx >= 0 && !niPopCommitCurrentIdx(firstIdx, nodes, { archivePrior: true })) return;
-            _popStageOpen = false;
-            const drop = q('ni-pop-stage-drop');
-            if (drop) {
-                drop.classList.remove('vis');
-                drop.innerHTML = '';
-            }
-            const arrow = q('ni-pop-stage-arrow')?.querySelector('span');
-            if (arrow) arrow.className = 'ni-arr-ds';
-            niPopRender({ alignStagePage: true, alignNodePage: true });
+            niPopSetPage('node');
+            niPopRender({ alignStagePage: false, alignNodePage: true });
         });
         q('ni-pop-stage-drop')?.addEventListener('change', e => {
             const target = e.target;
@@ -6232,6 +6331,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 const txt = q('ni-pop-pause-txt');
                 if (txt) txt.textContent = paused ? '恢复' : '暂停';
             }
+        });
+
+        q('ni-pop-btn-pick')?.addEventListener('click', () => {
+            niPopTogglePickMode();
         });
 
         q('ni-pop-btn-infer')?.addEventListener('click', () => {

@@ -1573,6 +1573,15 @@
 .ni-act-btn:hover{background:linear-gradient(135deg,#fde8f0,#fdd5e8);transform:translateY(-1px)}
 .ni-act-btn.loading{opacity:.6;pointer-events:none}
 .ni-act-btn.paused{background:linear-gradient(135deg,#e8f0ff,#dde8ff);border-color:#b0b8e8;color:#4858a0}
+.ni-pick-bar{display:flex;align-items:center;gap:8px;padding:4px 16px 6px;border-top:1.5px dashed #f5c6d8;background:linear-gradient(to bottom,#fef5fa,#fffbfd)}
+.ni-pick-btn{flex-shrink:0}
+.ni-pick-bar.picking .ni-pick-btn{background:linear-gradient(135deg,#fde8f0,#fdd5e8);border-style:solid;border-color:#e8748a;color:#8b3050;font-weight:600}
+.ni-pick-hint{flex:1;min-width:0;font-size:8px;color:#d080a0;line-height:1.4}
+.ni-pick-hint.ok{color:#3f7d6b}
+.ni-node-row.ni-pickable{cursor:pointer}
+.ni-node-row.ni-pickable:hover{background:#fdeef4;box-shadow:inset 0 0 0 1.5px #e8748a}
+.ni-node-row.ni-pickable .ni-nr-chk{pointer-events:none}
+.ni-nr-pick-go{flex-shrink:0;align-self:center;font-size:8px;padding:2px 8px;border-radius:10px;background:#e8748a;color:#fff;margin-right:4px;letter-spacing:.05em;font-weight:600}
 .ni-infer-sec{display:none;border-top:1.5px dashed #f5c6d8}
 .ni-infer-sec.vis{display:block}
 .ni-infer-tog{display:flex;align-items:center;justify-content:space-between;padding:1px 16px;cursor:pointer;transition:background .15s}
@@ -1603,6 +1612,14 @@
 .ni-arr-ds{display:inline-block;width:5px;height:5px;border:1.5px solid currentColor;border-width:1.5px 1.5px 0 0;transform:rotate(135deg);margin-top:-1px;border-radius:1px}
 @keyframes ni-fadeUp{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 .ni-fade-in{animation:ni-fadeUp .3s ease both}
+.ni-pop-tabs{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:2px 0 6px;padding:4px;border-radius:10px;background:rgba(255,255,255,.6);border:1px dashed #f5c6d8}
+.ni-pop-tab{flex:1;text-align:center;padding:6px 8px;border-radius:8px;font-size:12px;font-weight:700;color:#9a7b88;cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;gap:5px;transition:background .2s,color .2s,box-shadow .2s}
+.ni-pop-tab.cur{background:#fff;color:#d6336c;box-shadow:0 2px 6px rgba(214,51,108,.18)}
+.ni-pop-tab-hint{font-size:10px;color:#c9a8b6;white-space:nowrap}
+.ni-pop-page{display:none}
+.ni-pop-page.cur{display:block;animation:ni-fadeUp .25s ease both}
+#ni-pop-page-stage .ni-stage-drop{max-height:230px;border-bottom:none;background:transparent}
+#ni-pop-page-stage .ni-pop-stage-row{cursor:default}
 </style>
 
 <div id="ni-fab-ring"></div>
@@ -1635,12 +1652,20 @@
         </div>
       </div>
       <div class="ni-rcp-body">
+        <div class="ni-pop-tabs" id="ni-pop-tabs">
+          <div class="ni-pop-tab cur" data-page="stage"><span class="ni-arr-us"></span> 阶段目录</div>
+          <div class="ni-pop-tab-hint">← 左右滑动切换 →</div>
+          <div class="ni-pop-tab" data-page="node">主线 / 支线 / 转折 <span class="ni-arr-ds"></span></div>
+        </div>
+        <div class="ni-pop-page" id="ni-pop-page-stage">
         <div class="ni-pop-stage-row" id="ni-pop-stage-row">
           <span class="ni-stage-lbl">阶段</span>
           <span class="ni-stage-val" id="ni-pop-stage-val">—</span>
           <span id="ni-pop-stage-arrow"></span>
         </div>
         <div class="ni-stage-drop" id="ni-pop-stage-drop"></div>
+        </div>
+        <div class="ni-pop-page" id="ni-pop-page-node">
         <div class="ni-col-hd">
           <span class="ni-col-num">NO.</span>
           <span class="ni-col-type">品类</span>
@@ -1648,6 +1673,7 @@
           <span class="ni-col-status">状态</span>
         </div>
         <div class="ni-node-list" id="ni-pop-node-list"></div>
+        </div>
         <div class="ni-rcp-nav">
           <div class="ni-pop-nav-btn disabled" id="ni-pop-btn-up"><span class="ni-arr-u"></span></div>
           <div class="ni-pop-nav-mid">
@@ -1656,6 +1682,10 @@
             <div class="ni-act-btn" id="ni-pop-btn-pause"><span id="ni-pop-pause-txt">暂停</span></div>
           </div>
           <div class="ni-pop-nav-btn disabled" id="ni-pop-btn-down"><span class="ni-arr-d"></span></div>
+        </div>
+        <div class="ni-pick-bar" id="ni-pick-bar">
+          <div class="ni-act-btn ni-pick-btn" id="ni-pop-btn-pick"><span id="ni-pop-pick-lbl">✎ 选取条目注入</span></div>
+          <span class="ni-pick-hint" id="ni-pop-pick-hint">选取当前阶段的一条剧情注入下一轮</span>
         </div>
         <div class="ni-infer-sec" id="ni-pop-infer-sec">
           <div class="ni-infer-tog" id="ni-pop-infer-tog">
@@ -1669,9 +1699,6 @@
           <div class="ni-ft-row"><span>预付款</span><span id="ni-pop-ft-todo">0</span></div>
         </div>
       </div>
-      <div class="ni-barcode" id="ni-pop-barcode"></div>
-      <div class="ni-barcode-time" id="ni-pop-time"></div>
-      <div class="ni-barcode-txt">— 谢谢惠顾 —</div>
       <div class="ni-rcp-bot-edge"></div>
       <div class="ni-sticker"></div>
     </div>

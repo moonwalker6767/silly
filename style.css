@@ -587,7 +587,7 @@
   width: 100%;
   padding: 9px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   border-radius: 4px;
   cursor: pointer;
   display: flex;
@@ -595,16 +595,19 @@
   justify-content: center;
   gap: 7px;
   transition: opacity .15s, background .15s;
-  border: .5px solid var(--color-border-secondary);
-  background: transparent;
-  color: var(--color-text-primary);
+  border: 1px solid var(--ni-primary-border-strong, var(--color-border-secondary));
+  background: var(--ni-primary-soft-2, var(--color-background-secondary));
+  color: var(--ni-primary-soft-text, var(--color-text-primary));
   min-height: 42px;
   margin-top: 10px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .06);
 }
 .ni-btn:first-of-type { margin-top: 0; }
 .ni-btn:active { opacity: .7; }
+.ni-btn:hover:not(:disabled) { background: var(--ni-primary-soft, var(--color-background-secondary)); border-color: var(--ni-primary, var(--color-border-secondary)); }
 .ni-btn:disabled { opacity: .35; cursor: not-allowed; }
-.ni-btn-p { background: var(--ni-primary, #A0445E); color: var(--ni-primary-on, #F5E6EC); border-color: var(--ni-primary, #A0445E); }
+.ni-btn-p { background: var(--ni-primary, #3F7D6B); color: var(--ni-primary-on, #FFFFFF); border-color: var(--ni-primary, #3F7D6B); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+.ni-btn-p:hover:not(:disabled) { background: var(--ni-primary-hover, #356A5A); border-color: var(--ni-primary-hover, #356A5A); }
 .ni-btn-p:hover:not(:disabled) { background: var(--ni-primary-soft-text, #8B3A50); }
 .ni-btn-w { color: var(--ni-success-text, #2E7D5E); border-color: var(--ni-success-border, #6BBF9E); }
 .ni-btn-w:hover:not(:disabled) { background: var(--ni-success-soft, #E8F5EF); }
@@ -4407,4 +4410,44 @@ select.ni-modal-input {
   white-space: pre-wrap;
   word-break: break-word;
   opacity: .85;
+}
+
+/* ===== 下拉框统一美化 ===== */
+#ni-app select,
+#ni-popup-panel select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 7px 30px 7px 12px;
+  border-radius: var(--ni-radius-s, 999px);
+  border: 1px solid var(--ni-primary-border-strong, var(--color-border-secondary));
+  background-color: var(--ni-primary-soft-2, var(--color-background-secondary));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B6B6B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 12px;
+  color: var(--ni-primary-soft-text, var(--color-text-primary));
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .05);
+}
+#ni-app select:hover,
+#ni-popup-panel select:hover {
+  background-color: var(--ni-primary-soft, var(--color-background-secondary));
+  border-color: var(--ni-primary, var(--color-border-secondary));
+}
+#ni-app select:focus-visible,
+#ni-popup-panel select:focus-visible {
+  border-color: var(--ni-primary);
+  box-shadow: 0 0 0 3px var(--ni-primary-alpha-15, rgba(0,0,0,.08));
+}
+#ni-app select option,
+#ni-popup-panel option {
+  color: #3A2E24;
+  background: #FFFDF7;
+  border-radius: 8px;
+  padding: 6px 10px;
 }
