@@ -1263,7 +1263,7 @@
 .ni-char-sleep-badge { font-size: 11px; color: var(--ni-primary, #A0445E); background: var(--ni-primary-alpha-12, rgba(160, 68, 94, .12)); border: .5px solid var(--ni-primary-alpha-30, rgba(160, 68, 94, .30)); border-radius: 4px; padding: 1px 5px; white-space: nowrap; }
 .ni-cef-field-inline { display: flex; align-items: center; gap: 8px; }
 .ni-cef-field-inline .ni-cef-label { margin-bottom: 0; white-space: nowrap; flex-shrink: 0; }
-.ni-cef-input { flex: 1; height: calc(1.6em + 1px); min-height: calc(1.6em + 1px); border: .5px solid var(--ni-primary-focus, #B8336A); border-radius: 4px; padding: 0 8px; font-size: 12px; line-height: 1.6; background: var(--SmartThemeChatTintColor); color: var(--SmartThemeBodyColor); font-family: inherit; outline: none; box-sizing: border-box; }
+.ni-cef-input { flex: 1; height: calc(1.6em + 1px); min-height: calc(1.6em + 1px); border: .5px solid var(--ni-primary-focus, #B8336A); border-radius: 4px; padding: 0 8px; font-size: 12px; line-height: 1.6; background: var(--color-background-secondary); color: var(--color-text-primary); font-family: inherit; outline: none; box-sizing: border-box; }
 .ni-cef-input:focus { border-color: var(--ni-primary, #A0445E); }
 .ni-char-stage-tag { display: inline-flex; align-items: center; margin-top: 3px; padding: 1px 7px; border-radius: 20px; border: 1px solid var(--color-border-secondary); background: transparent; font-size: 11px; color: var(--color-text-secondary); cursor: pointer; transition: background .15s, color .15s; }
 .ni-char-stage-tag:hover { background: var(--ni-primary-soft, #F5E6EC); color: var(--ni-primary-soft-text, #8B3A50); border-color: var(--ni-primary-border, #DDB5C0); }
@@ -1275,7 +1275,7 @@
 .ni-char-edit-form { display: none; margin-top: 4px; }
 .ni-cef-field { margin-bottom: 4px; }
 .ni-cef-field:last-child { margin-bottom: 0; }
-.ni-cef-label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--SmartThemeEmColor); margin-bottom: 4px; font-weight: 500; }
+.ni-cef-label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--color-text-secondary); margin-bottom: 4px; font-weight: 500; }
 .ni-cef-label i { font-size: 13px; color: var(--ni-primary, #A0445E); }
 .ni-cef-field-text { align-items: flex-start; }
 .ni-cef-field-text .ni-cef-label { padding-top: 1px; line-height: 1.6; }
@@ -1286,8 +1286,8 @@
   border-radius: 4px;
   padding: 0 8px;
   font-size: 12px;
-  background: var(--SmartThemeChatTintColor);
-  color: var(--SmartThemeBodyColor);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
   font-family: inherit;
   line-height: 1.6;
   outline: none;
@@ -1295,7 +1295,7 @@
   min-height: calc(1.6em + 1px);
   overflow-y: hidden;
 }
-.ni-cef-ta::placeholder { color: var(--SmartThemeEmColor); opacity: 0.5; }
+.ni-cef-ta::placeholder { color: var(--color-text-tertiary); opacity: 1; }
 .ni-cef-ta:focus { border-color: var(--ni-primary, #A0445E); }
 
 /* ---- Stage Items ----*/
@@ -1369,7 +1369,7 @@
 
 /* ---- Bottom Nav ----*/
 .ni-btm-nav { display: flex; border-top: .5px solid var(--color-border-tertiary); background: var(--color-background-primary); flex-shrink: 0; }
-.ni-nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px; cursor: pointer; border: none; background: transparent; color: var(--color-text-tertiary); font-size: 10px; min-height: 50px; transition: color .15s; font-family: var(--font-sans, sans-serif); }
+.ni-nav-btn { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 4px; cursor: pointer; border: none; background: transparent; color: var(--color-text-secondary); font-weight: 500; font-size: 10px; min-height: 50px; transition: color .15s; font-family: var(--font-sans, sans-serif); }
 .ni-nav-btn.on { color: var(--ni-primary, #A0445E); }
 .ni-nav-btn i { font-size: 19px; }
 
@@ -1411,7 +1411,7 @@
 .ni-inj-row + .ni-inj-subtitle { margin-top: 12px; }
 .ni-inj-panel .ni-field label { color: var(--color-text-secondary, #666); }
 .ni-inj-panel .ni-field input,
-.ni-inj-panel .ni-field select { border-color: var(--SmartThemeBorderColor, var(--color-border-tertiary)); border-radius: 4px; }
+.ni-inj-panel .ni-field select { border-color: var(--color-border-tertiary); border-radius: 4px; }
 .ni-inj-panel .ni-field input:focus,
 .ni-inj-panel .ni-field select:focus { border-color: var(--ni-primary-focus, #B8336A); outline: none; }
 
@@ -1958,7 +1958,7 @@
   z-index: 9999;
 }
 .ni-modal {
-  background: var(--SmartThemeBlurTintColor);
+  background: var(--color-background-primary);
   border: 0.5px solid var(--color-border-tertiary, #aaa);
   border-radius: 10px;
   padding: 18px 16px;
@@ -1966,23 +1966,23 @@
   max-width: 92vw;
   box-shadow: 0 4px 24px rgba(0,0,0,0.18);
 }
-.ni-modal-title { font-size: 14px; font-weight: 500; color: var(--SmartThemeBodyColor); margin-bottom: 12px; }
-.ni-modal-label { font-size: 12px; color: var(--SmartThemeEmColor); display: block; margin-bottom: 3px; margin-top: 10px; }
+.ni-modal-title { font-size: 14px; font-weight: 500; color: var(--color-text-primary); margin-bottom: 12px; }
+.ni-modal-label { font-size: 12px; color: var(--color-text-secondary); display: block; margin-bottom: 3px; margin-top: 10px; }
 .ni-modal-input {
   width: 100%;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 4px;
   padding: 6px 8px;
   font-size: 13px;
-  background: var(--SmartThemeChatTintColor);
-  color: var(--SmartThemeBodyColor);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
   outline: none;
   box-sizing: border-box;
 }
 .ni-modal-input select,
 select.ni-modal-input {
-  background: var(--SmartThemeChatTintColor);
-  color: var(--SmartThemeBodyColor);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
   -webkit-appearance: auto;
 }
 .ni-main-picker { position: relative; }
@@ -2008,9 +2008,9 @@ select.ni-modal-input {
   right: 0;
   bottom: calc(100% + 4px);
   padding: 6px;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 6px;
-  background: var(--SmartThemeBlurTintColor);
+  background: var(--color-background-primary);
   box-shadow: 0 6px 22px rgba(0,0,0,.22);
 }
 .ni-main-picker-search {
@@ -2018,11 +2018,11 @@ select.ni-modal-input {
   align-items: center;
   gap: 6px;
   padding: 0 7px;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 4px;
-  background: var(--SmartThemeChatTintColor);
+  background: var(--color-background-secondary);
 }
-.ni-main-picker-search i { flex-shrink: 0; color: var(--SmartThemeEmColor); }
+.ni-main-picker-search i { flex-shrink: 0; color: var(--color-text-secondary); }
 .ni-main-picker-search input {
   min-width: 0;
   width: 100%;
@@ -2030,7 +2030,7 @@ select.ni-modal-input {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--SmartThemeBodyColor);
+  color: var(--color-text-primary);
   font-size: 12px;
 }
 .ni-main-picker-list {
@@ -2041,7 +2041,7 @@ select.ni-modal-input {
 }
 .ni-main-picker-group {
   padding: 7px 8px 3px;
-  color: var(--SmartThemeEmColor);
+  color: var(--color-text-secondary);
   font-size: 11px;
   font-weight: 600;
 }
@@ -2051,7 +2051,7 @@ select.ni-modal-input {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--SmartThemeBodyColor);
+  color: var(--color-text-primary);
   cursor: pointer;
   text-align: left;
 }
@@ -2070,14 +2070,14 @@ select.ni-modal-input {
   display: block;
   margin-top: 2px;
   overflow: hidden;
-  color: var(--SmartThemeEmColor);
+  color: var(--color-text-secondary);
   font-size: 10px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .ni-main-picker-empty {
   padding: 18px 8px;
-  color: var(--SmartThemeEmColor);
+  color: var(--color-text-secondary);
   font-size: 12px;
   text-align: center;
 }
@@ -2112,9 +2112,9 @@ select.ni-modal-input {
   right: 0;
   top: calc(100% + 4px);
   padding: 6px;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 6px;
-  background: var(--SmartThemeBlurTintColor);
+  background: var(--color-background-primary);
   box-shadow: 0 6px 22px rgba(0,0,0,.22);
 }
 .ni-char-picker-search {
@@ -2123,11 +2123,11 @@ select.ni-modal-input {
   gap: 6px;
   padding: 0 7px;
   margin-bottom: 5px;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 4px;
-  background: var(--SmartThemeChatTintColor);
+  background: var(--color-background-secondary);
 }
-.ni-char-picker-search i { flex-shrink: 0; color: var(--SmartThemeEmColor); }
+.ni-char-picker-search i { flex-shrink: 0; color: var(--color-text-secondary); }
 .ni-char-picker-search input {
   min-width: 0;
   width: 100%;
@@ -2135,7 +2135,7 @@ select.ni-modal-input {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--SmartThemeBodyColor);
+  color: var(--color-text-primary);
   font-size: 12px;
 }
 .ni-char-picker-list {
@@ -2153,7 +2153,7 @@ select.ni-modal-input {
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: var(--SmartThemeBodyColor);
+  color: var(--color-text-primary);
   cursor: pointer;
   text-align: left;
 }
@@ -2171,18 +2171,18 @@ select.ni-modal-input {
 .ni-char-picker-option-stage {
   flex-shrink: 0;
   margin-left: auto;
-  color: var(--SmartThemeEmColor);
+  color: var(--color-text-secondary);
   font-size: 10px;
   white-space: nowrap;
 }
 .ni-char-picker-empty {
   padding: 18px 8px;
-  color: var(--SmartThemeEmColor);
+  color: var(--color-text-secondary);
   font-size: 12px;
   text-align: center;
 }
 .ni-modal-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.ni-modal-cancel  { font-size: 12px; padding: 5px 12px; border: 0.5px solid var(--SmartThemeBorderColor); border-radius: 4px; background: var(--SmartThemeChatTintColor); cursor: pointer; color: var(--SmartThemeBodyColor); }
+.ni-modal-cancel  { font-size: 12px; padding: 5px 12px; border: 0.5px solid var(--color-border-secondary); border-radius: 4px; background: var(--color-background-secondary); cursor: pointer; color: var(--color-text-primary); }
 .ni-modal-confirm { font-size: 12px; padding: 5px 12px; border: none; border-radius: 4px; background: var(--ni-primary, #A0445E); color: #fff; cursor: pointer; }
 .ni-vec-debug-modal-card {
   display: flex;
@@ -2198,10 +2198,10 @@ select.ni-modal-input {
   margin: 0;
   padding: 10px 12px;
   overflow: auto;
-  border: 0.5px solid var(--SmartThemeBorderColor);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 6px;
-  background: var(--SmartThemeChatTintColor);
-  color: var(--SmartThemeBodyColor);
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
   font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2553,8 +2553,8 @@ select.ni-modal-input {
 .ni-drawer-trigger.open #ni-drawer-chevron { transform: rotate(180deg); }
 .ni-drawer-panel {
   display: block; position: absolute; top: calc(100% + 5px); left: 0;
-  min-width: 220px; background: var(--SmartThemeBlurTintColor);
-  border: 0.5px solid var(--SmartThemeBorderColor, var(--color-border-secondary));
+  min-width: 220px; background: var(--color-background-primary);
+  border: 0.5px solid var(--color-border-secondary);
   border-radius: 10px; z-index: 200; overflow: hidden;
   box-shadow: 0 4px 24px rgba(0,0,0,.18);
   opacity: 0; pointer-events: none; transform: translateY(-4px);
@@ -2564,20 +2564,20 @@ select.ni-modal-input {
   opacity: 1; pointer-events: auto; transform: translateY(0);
 }
 .ni-drawer-actions {
-  display: flex; border-bottom: 0.5px solid var(--SmartThemeBorderColor, var(--color-border-tertiary));
+  display: flex; border-bottom: 0.5px solid var(--color-border-tertiary);
 }
 .ni-drawer-actions button {
   flex: 1; padding: 6px 0; font-size: 12px; display: flex;
   align-items: center; justify-content: center; gap: 4px;
-  border: none; background: none; color: var(--SmartThemeBodyColor, var(--color-text-secondary));
+  border: none; background: none; color: var(--color-text-secondary);
   cursor: pointer; transition: background .12s, color .12s;
 }
-.ni-drawer-actions button:first-child { border-right: 0.5px solid var(--SmartThemeBorderColor, var(--color-border-tertiary)); }
+.ni-drawer-actions button:first-child { border-right: 0.5px solid var(--color-border-tertiary); }
 .ni-drawer-actions button:hover { background: var(--color-background-secondary); color: var(--color-text-primary); }
 .ni-drawer-note {
   padding: 6px 11px 5px; font-size: 11px;
-  color: var(--SmartThemeEmColor, var(--color-text-tertiary)); line-height: 1.5;
-  border-bottom: 0.5px solid var(--SmartThemeBorderColor, var(--color-border-tertiary));
+  color: var(--color-text-tertiary); line-height: 1.5;
+  border-bottom: 0.5px solid var(--color-border-tertiary);
 }
 .ni-drawer-list { padding: 4px 0; max-height: 260px; overflow-y: auto; }
 .ni-drawer-item {
@@ -2630,7 +2630,7 @@ select.ni-modal-input {
   outline: 2px solid var(--ni-primary-alpha-30, rgba(160, 68, 94, .3));
   outline-offset: 1px;
 }
-.ni-drawer-item > label:not(.ni-drawer-check-wrap) { font-size: 12px; color: var(--SmartThemeBodyColor, var(--color-text-primary)); cursor: pointer; flex: 1; }
+.ni-drawer-item > label:not(.ni-drawer-check-wrap) { font-size: 12px; color: var(--color-text-primary); cursor: pointer; flex: 1; }
 .ni-drawer-item-empty { opacity: 0.45; }
 .ni-drawer-item-empty .ni-drawer-check-wrap { cursor: not-allowed; }
 .ni-drawer-item-empty > label:not(.ni-drawer-check-wrap) { cursor: default; color: var(--color-text-tertiary); }
@@ -4269,15 +4269,29 @@ select.ni-modal-input {
 .ni-app input[type="checkbox"]:checked + .ni-cfg-chk i { color: #fff !important; }
 .ni-app .ni-toggle-label, .ni-app .ni-toggle-wrap { cursor: pointer; }
 /* 工具栏里的 API 方案下拉 */
-.ni-api-profile-row.ni-api-profile-main {
-  margin: 0; padding: 0 2px 0 6px; flex: 0 1 220px; min-width: 120px;
+/* 选择器优先级写成 1,3,1，为的是压过后面通用的 `#ni-app select`（1,0,1）：
+   通用规则会给下拉再画一圈边框和内边距，导致蓝色细框里套着第二个小框、右侧空出一截。 */
+#ni-app .ni-api-profile-row.ni-api-profile-main {
+  box-sizing: border-box; margin: 0; padding: 0 0 0 6px; flex: 0 1 220px; min-width: 120px;
+  height: 28px; align-items: center; gap: 4px; overflow: hidden;
   border: 1px solid var(--ni-primary-border, #DDB5C0); border-radius: 6px;
   background: var(--color-background-primary, #fff);
 }
-.ni-api-profile-row.ni-api-profile-main > i { color: var(--ni-primary); }
-.ni-api-profile-row.ni-api-profile-main .ni-api-profile-sel {
-  border: none; background: transparent; height: 26px; padding: 0 4px;
-  font-weight: 600; color: var(--color-text-primary);
+.ni-api-profile-row.ni-api-profile-main > i { color: var(--ni-primary); flex-shrink: 0; }
+#ni-app .ni-api-profile-row.ni-api-profile-main select.ni-api-profile-sel {
+  flex: 1 1 auto; width: auto; min-width: 0; height: 100%; max-height: 100%; margin: 0;
+  padding: 0 26px 0 4px; border: 0; border-radius: 0; box-shadow: none;
+  background-color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236B6B6B' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 8px center; background-size: 12px 12px;
+  color: var(--color-text-primary); font-size: 12px; font-weight: 600; line-height: 1.2;
+  cursor: pointer;
+}
+#ni-app .ni-api-profile-row.ni-api-profile-main select.ni-api-profile-sel:hover {
+  background-color: var(--ni-primary-alpha-07, rgba(63, 125, 107, .07));
+}
+#ni-app .ni-api-profile-row.ni-api-profile-main select.ni-api-profile-sel:focus-visible {
+  outline: 2px solid var(--ni-primary); outline-offset: -2px;
 }
 .ni-api-profile-hint { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
 
@@ -4452,4 +4466,27 @@ select.ni-modal-input {
   background: #FFFDF7;
   border-radius: 8px;
   padding: 6px 10px;
+}
+
+/* ============================================================
+   剧情页 tab（时间轴 / 主线 / 支线 / 关键转折）：拉开间距，不再挤在一起
+   ============================================================ */
+.ni-app.ni-modern .ni-tab-row.ni-plot-tab-row { gap: 10px; }
+.ni-app.ni-modern .ni-tab-row.ni-plot-tab-row .ni-tab { padding: 5px 16px; }
+
+/* ============================================================
+   隔离酒馆的全局元素样式
+   酒馆自带 input / select / button / textarea / small / code / a 的颜色规则
+   （一律跟随酒馆主题的 --SmartThemeBodyColor），会把插件里没有单独写颜色的
+   控件染成白色。这里让它们一律继承插件自己的文字色；占位符统一用淡色。
+   :where() 不增加优先级，只和酒馆的元素规则打平、靠书写顺序取胜，
+   不会影响插件里任何带 class 的规则。
+   ============================================================ */
+:where(#ni-app) :is(button, input, select, textarea, small, code, a, label) {
+  color: inherit;
+}
+/* 酒馆给 textarea 的占位符颜色加了 !important，这里只能同样用 !important 压回去 */
+#ni-app :is(input, textarea, .text_pole)::placeholder {
+  color: var(--color-text-tertiary) !important;
+  opacity: 1;
 }
