@@ -825,10 +825,10 @@
   white-space: nowrap;
 }
 .ni-timeout-label i { font-size: 13px; color: var(--color-text-tertiary); }
-.ni-stream-timeout-row .ni-kb-inp { padding-left: 0px; padding-right: 0px; }
+#ni-app .ni-stream-timeout-row .ni-kb-inp { width: 48px; height: 26px; padding: 2px 4px; text-align: center; text-align-last: center; }
 #ni-app #ni-vec-batch-size {
-  width: 20px !important;
-  padding: 2px 4px !important;
+  width: 56px !important;
+  padding: 2px 6px !important;
   appearance: none !important;
   -webkit-appearance: none !important;
   -moz-appearance: none !important;
