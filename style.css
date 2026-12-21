@@ -1,5 +1,19 @@
 @import url("https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css");
 
+/* ============================================================
+   隔离酒馆的全局元素样式
+   酒馆自带 input / select / button / textarea / small / code / a 的颜色规则
+   （一律跟随酒馆主题的 --SmartThemeBodyColor），会把插件里没有单独写颜色的
+   控件染成白色。这里让它们一律继承插件自己的文字色；占位符统一用淡色
+   （占位符规则在文件末尾）。
+   :where() 不增加优先级，只和酒馆的元素规则打平、靠书写顺序取胜。
+   这条规则放在样式表最前面：插件里任何带 class 的颜色规则都写在它后面，
+   会按书写顺序覆盖它，不会被它洗成继承色。
+   ============================================================ */
+:where(#ni-app) :is(button, input, select, textarea, small, code, a, label) {
+  color: inherit;
+}
+
 @font-face {
   font-family: "NI-AliIcon";
   src: url("https://at.alicdn.com/t/font_148784_v4ggb6wrjmkotj4i.woff?t=1518338917119") format("woff");
@@ -434,93 +448,212 @@
 }
 .ni-field select:focus { outline: none; border-color: var(--ni-primary-focus, #B8336A); }
 
-.ni-theme-custom-row {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
-  align-items: center;
-  gap: 8px;
-  margin-top: 1px;
-  font-size: 12px;
-  color: var(--color-text-secondary);
-}
+/* ===== 外观配色设置：主题卡片 + 显示效果开关 + 底色微调 ===== */
 #ni-theme-body {
   margin-top: 10px;
 }
-.ni-theme-preset-row {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr);
+.ni-theme-sec {
+  padding: 10px 0 4px;
+}
+.ni-theme-sec + .ni-theme-sec {
+  margin-top: 4px;
+  border-top: 1px solid var(--color-border-tertiary);
+}
+.ni-theme-sec-title {
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  color: var(--color-text-primary);
+}
+.ni-theme-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.ni-theme-preset-row label {
-  margin: 0;
-}
-.ni-theme-preset-controls {
+.ni-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   min-width: 0;
+  padding: 7px 7px 8px;
+  border: 1.5px solid var(--color-border-secondary);
+  border-radius: var(--ni-radius-m, 10px);
+  background: var(--color-background-primary);
+  color: var(--color-text-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
+}
+.ni-theme-card:hover {
+  border-color: var(--ni-primary-border-strong);
+  transform: translateY(-1px);
+}
+.ni-theme-card.is-active {
+  border-color: var(--ni-primary);
+  box-shadow: 0 0 0 3px var(--ni-primary-alpha-15, rgba(0, 0, 0, .08));
+}
+.ni-theme-card-paper {
+  position: relative;
+  display: block;
+  height: 56px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, .12);
+  border-radius: 7px;
+}
+.ni-theme-card-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 7px;
+  height: 100%;
+}
+.ni-theme-card-line {
+  position: absolute;
+  left: 14px;
+  right: 12px;
+  top: 14px;
+  height: 5px;
+  border-radius: 3px;
+  opacity: .5;
+}
+.ni-theme-card-line.is-short {
+  top: 25px;
+  right: 42%;
+}
+.ni-theme-card-pill {
+  position: absolute;
+  left: 14px;
+  bottom: 9px;
+  width: 34px;
+  height: 12px;
+  border-radius: 6px;
+  opacity: .95;
+}
+.ni-theme-card-name {
   display: flex;
   align-items: center;
   gap: 5px;
-}
-.ni-theme-preset-controls select {
   min-width: 0;
-  flex: 1;
-}
-.ni-theme-tool-btn {
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: .5px solid var(--color-border-secondary);
-  border-radius: 4px;
-  background: var(--color-background-secondary);
-  color: var(--color-text-secondary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-.ni-theme-tool-btn:hover {
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.2;
   color: var(--color-text-primary);
-  border-color: var(--ni-primary-border, #DDB5C0);
 }
-.ni-theme-tool-btn i {
-  font-size: 15px;
+.ni-theme-card-badge {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--ni-primary-soft);
+  color: var(--ni-primary-soft-text);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
 }
-#ni-theme-surface-switch-row,
-#ni-theme-borderless-row,
-#ni-theme-cardless-row,
-#ni-theme-statusbar-follow-row,
-#ni-theme-icon-replace-row {
+.ni-theme-card-desc {
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 10.5px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* 显示效果：开关列表（左侧名称 + 说明，右侧开关） */
+#ni-theme-body .ni-switch-list {
+  display: flex;
+  flex-direction: column;
+}
+#ni-theme-body .ni-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 2px;
+  margin: 0;
+  cursor: pointer;
+}
+#ni-theme-body .ni-switch-row + .ni-switch-row {
+  border-top: 1px dashed var(--color-border-tertiary);
+}
+#ni-theme-body .ni-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+#ni-theme-body .ni-switch-label {
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+#ni-theme-body .ni-switch-desc {
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.35;
+}
+#ni-theme-body .ni-switch-wrap {
+  flex-shrink: 0;
+  gap: 6px;
+}
+#ni-theme-body .ni-switch-txt {
+  min-width: 14px;
+  color: var(--ni-primary);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  transition: color .2s;
+}
+#ni-theme-body .ni-switch-row.ni-switch-off .ni-switch-txt {
+  color: var(--color-text-tertiary);
+}
+/* 底色微调：背景 / 文字两个取色器 */
+.ni-theme-reset {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 3px;
-  width: auto;
-  padding: 2px 0;
-  margin: 0 2px 4px 0;
-  vertical-align: middle;
+  gap: 4px;
+  padding: 2px 9px;
+  border: 1px solid var(--ni-primary-border);
+  border-radius: 999px;
+  background: var(--ni-primary-soft-2);
+  color: var(--ni-primary-soft-text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
 }
-#ni-theme-surface-switch-row .ni-switch-wrap,
-#ni-theme-borderless-row .ni-switch-wrap,
-#ni-theme-cardless-row .ni-switch-wrap,
-#ni-theme-statusbar-follow-row .ni-switch-wrap,
-#ni-theme-icon-replace-row .ni-switch-wrap {
-  gap: 0;
+.ni-theme-reset:hover {
+  background: var(--ni-primary-soft);
+  border-color: var(--ni-primary-border-strong);
 }
-#ni-theme-surface-switch-row .ni-switch-label,
-#ni-theme-borderless-row .ni-switch-label,
-#ni-theme-cardless-row .ni-switch-label,
-#ni-theme-statusbar-follow-row .ni-switch-label,
-#ni-theme-icon-replace-row .ni-switch-label {
-  font-size: 12px;
+.ni-theme-reset.is-hidden {
+  display: none;
+}
+.ni-theme-surface-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ni-theme-surface-field {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--ni-radius-m);
+  background: var(--color-background-secondary);
+}
+.ni-theme-surface-field > label {
+  display: block;
+  margin-bottom: 6px;
   color: var(--color-text-secondary);
-}
-#ni-theme-surface-switch-row .ni-switch-txt,
-#ni-theme-borderless-row .ni-switch-txt,
-#ni-theme-cardless-row .ni-switch-txt,
-#ni-theme-statusbar-follow-row .ni-switch-txt,
-#ni-theme-icon-replace-row .ni-switch-txt {
   font-size: 12px;
+  font-weight: 600;
 }
 .ni-theme-color-wrap {
   min-width: 0;
@@ -533,43 +666,50 @@
   height: 26px;
   padding: 0;
   border: .5px solid var(--color-border-secondary);
-  border-radius: 4px;
+  border-radius: 6px;
   background: transparent;
   cursor: pointer;
 }
 .ni-theme-swatch {
   width: 18px;
   height: 18px;
-  border-radius: 4px;
-  border: .5px solid var(--color-border-secondary);
-  background: var(--ni-primary, #A0445E);
   flex-shrink: 0;
+  border: .5px solid var(--color-border-secondary);
+  border-radius: 4px;
+  background: var(--ni-primary, #A0445E);
 }
 .ni-theme-code {
+  box-sizing: border-box;
   width: 78px;
   height: 24px;
-  box-sizing: border-box;
   padding: 2px 6px;
   border: .5px solid var(--color-border-secondary);
-  border-radius: 4px;
+  border-radius: 6px;
   background: var(--color-background-primary);
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 .ni-theme-code:focus {
   outline: none;
   border-color: var(--ni-primary-focus, #B8336A);
-  color: var(--color-text-primary);
 }
 .ni-theme-code.ni-theme-code-invalid {
   border-color: var(--ni-warning, #C05A62);
-  color: var(--ni-warning, #C05A62);
+  color: var(--ni-warning-text, var(--ni-warning, #C05A62));
 }
-.ni-theme-divider {
-  height: 1px;
-  margin: 10px 0 8px;
-  background: var(--color-border-tertiary);
+.ni-theme-hint {
+  display: none;
+  margin-top: 8px;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  line-height: 1.4;
+}
+#ni-theme-surface-sec.is-following .ni-theme-hint {
+  display: block;
+}
+#ni-theme-surface-sec.is-following .ni-theme-surface-grid {
+  opacity: .55;
 }
 .ni-theme-color-input:disabled {
   opacity: .45;
@@ -699,22 +839,33 @@
 }
 #ni-app #ni-vec-batch-size::-ms-expand { display: none !important; }
 
+/* ---- 图标按钮（齿轮 / 查看提示词 / 刷新 / 方案管理）：纸墨配色 ---- */
 .ni-icon-btn {
-  width: 34px; height: 34px;
-  min-height: 34px; padding: 0;
-  border-radius: 4px;
+  width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
   display: inline-flex;
-  align-items: center; justify-content: center;
-  border: .5px solid var(--color-border-secondary);
-  background: transparent;
-  cursor: pointer;
-  color: var(--color-text-secondary);
-  font-size: 16px;
-  transition: background .15s;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  border: 1px solid var(--ni-primary-border, var(--color-border-secondary));
+  border-radius: var(--ni-radius-m, 8px);
+  background: var(--color-background-primary);
+  color: var(--ni-primary, #A0445E);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
 }
-.ni-icon-btn:hover { background: var(--color-background-secondary); }
-.ni-icon-btn.active { color: var(--ni-primary, #A0445E); border-color: var(--ni-primary-focus, #B8336A); background: var(--ni-primary-soft, #F5E6EC); }
+.ni-icon-btn:hover {
+  background: var(--ni-primary-soft, var(--color-background-secondary));
+  border-color: var(--ni-primary-border-strong, var(--ni-primary));
+}
+.ni-icon-btn.active {
+  background: var(--ni-primary-soft, var(--color-background-secondary));
+  border-color: var(--ni-primary, #A0445E);
+}
 #ni-clean-cfg-btn,
 #ni-prompt-btn,
 #ni-style-cfg-btn,
@@ -735,26 +886,33 @@
   min-width: 26px;
   min-height: 26px;
   padding: 0;
-  border: .5px solid var(--color-border-secondary);
-  border-radius: 4px;
-  background: var(--color-background-primary);
+  border-radius: var(--ni-radius-s, 7px);
+  font-size: 15px;
 }
-#ni-clean-cfg-btn:hover,
-#ni-prompt-btn:hover,
-#ni-style-cfg-btn:hover,
-#ni-style-prompt-btn:hover,
-#ni-dev-cfg-btn:hover,
-#ni-dev-prompt-btn:hover,
-#ni-vec-cfg-btn:hover,
-#ni-vec-stage-btn:hover,
-#ni-tb-cfg-btn:hover,
-#ni-tb-prompt-btn:hover,
-#ni-world-prompt-btn:hover,
-#ni-global-prompt-btn:hover,
-#ni-stage-prompt-btn:hover,
-#ni-user-sub-cfg-btn:hover,
-#ni-user-sub-prompt-btn:hover {
-  background: var(--color-background-secondary);
+/* 颜色锁定：酒馆主题会把 button / 图标染成白色，这里用 !important 压住 */
+#ni-app.ni-app.ni-modern .ni-icon-btn,
+#ni-app.ni-app.ni-modern .ni-icon-btn > i,
+#ni-app.ni-app.ni-modern .ni-icon-btn .ti {
+  color: var(--ni-primary, #A0445E) !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+}
+#ni-app.ni-app.ni-modern .ni-icon-btn {
+  background-color: var(--color-background-primary) !important;
+  border-color: var(--ni-primary-border, var(--color-border-secondary)) !important;
+}
+#ni-app.ni-app.ni-modern .ni-icon-btn:hover {
+  background-color: var(--ni-primary-soft, var(--color-background-secondary)) !important;
+  border-color: var(--ni-primary-border-strong, var(--ni-primary, #A0445E)) !important;
+}
+#ni-app.ni-app.ni-modern .ni-icon-btn.active,
+#ni-app.ni-app.ni-modern .ni-icon-btn.is-on {
+  background-color: var(--ni-primary-soft, var(--color-background-secondary)) !important;
+  border-color: var(--ni-primary, #A0445E) !important;
+}
+#ni-app.ni-app.ni-modern .ni-icon-btn:disabled {
+  opacity: .45;
+  cursor: not-allowed;
 }
 #ni-dev-cfg-btn { margin-left: auto; }
 
@@ -1389,31 +1547,177 @@
 }
 .ni-inj-card #ni-inj-toggle {
   justify-content: flex-start;
+  gap: 8px;
 }
-.ni-inj-body { margin-top: 8px; }
-.ni-inj-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-.ni-inj-row.ni-inj-row-single { grid-template-columns: minmax(0, 1fr); margin-top: 10px; }
-/* Accordion header*/
-.ni-inj-acc-header { display: flex; align-items: center; padding: 9px 12px; cursor: pointer; user-select: none; }
-.ni-inj-acc-left { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 500; color: var(--color-text-primary); }
-.ni-inj-acc-left > i:first-child { font-size: 15px; color: var(--ni-primary, #A0445E); }
-.ni-inj-acc-chevron { font-size: 13px; color: var(--color-text-secondary, #888); transition: transform .22s cubic-bezier(.4,0,.2,1); }
-.ni-inj-acc-header.open .ni-inj-acc-chevron { transform: rotate(180deg); }
-/* Accordion panel — no background, no separator*/
-.ni-inj-panel { display: none; padding: 4px 12px 13px; }
-.ni-inj-panel.open { display: block; }
-.ni-inj-subtitle {
-  margin: 4px 0 7px;
+.ni-inj-summary {
+  margin-left: 4px;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ni-inj-chevron {
+  margin-left: auto;
+  color: var(--color-text-tertiary);
+  font-size: 14px;
+  transition: transform .2s;
+}
+/* 矩阵式排布：列头 + 模块行（模块 | 注入位置 | 注入深度 | 消息角色） */
+.ni-inj-body {
+  margin-top: 8px;
+  container-type: inline-size;
+}
+.ni-inj-head,
+.ni-inj-item {
+  display: grid;
+  grid-template-columns: minmax(124px, 1.15fr) minmax(0, 1fr) 72px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+}
+.ni-inj-head {
+  padding: 0 10px 6px;
+  color: var(--color-text-tertiary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+.ni-inj-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ni-inj-item {
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--ni-radius-m, 10px);
+  background: var(--color-background-secondary);
+  transition: border-color .15s;
+}
+.ni-inj-item:focus-within {
+  border-color: var(--ni-primary-border-strong);
+}
+.ni-inj-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ni-inj-name i {
+  flex-shrink: 0;
+  color: var(--ni-primary);
+  font-size: 15px;
+}
+.ni-inj-name span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ni-inj-name small {
+  margin-left: 4px;
+  color: var(--color-text-tertiary);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+/* 模块行里的控件统一成胶囊样式：位置 / 角色 下拉 + 深度 数字 */
+.ni-inj-item > select,
+.ni-inj-item > input[type="number"],
+.ni-inj-extra-field input[type="number"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--ni-primary-border-strong, var(--color-border-secondary));
+  border-radius: 999px;
+  background-color: var(--ni-primary-soft-2, var(--color-background-primary));
+  color: var(--ni-primary-soft-text, var(--color-text-primary));
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-secondary);
+  text-align: center;
+  transition: border-color .15s, background-color .15s;
 }
-.ni-inj-row + .ni-inj-subtitle { margin-top: 12px; }
-.ni-inj-panel .ni-field label { color: var(--color-text-secondary, #666); }
-.ni-inj-panel .ni-field input,
-.ni-inj-panel .ni-field select { border-color: var(--color-border-tertiary); border-radius: 4px; }
-.ni-inj-panel .ni-field input:focus,
-.ni-inj-panel .ni-field select:focus { border-color: var(--ni-primary-focus, #B8336A); outline: none; }
+.ni-inj-item > select {
+  padding: 4px 26px 4px 10px;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.ni-inj-item > select:hover,
+.ni-inj-item > input[type="number"]:hover,
+.ni-inj-extra-field input[type="number"]:hover {
+  border-color: var(--ni-primary);
+  background-color: var(--ni-primary-soft);
+}
+.ni-inj-item > select:focus-visible,
+.ni-inj-item > input[type="number"]:focus-visible,
+.ni-inj-extra-field input[type="number"]:focus-visible {
+  outline: none;
+  border-color: var(--ni-primary);
+  background-color: var(--color-background-primary);
+  color: var(--color-text-primary);
+  box-shadow: 0 0 0 3px var(--ni-primary-alpha-15, rgba(0, 0, 0, .08));
+}
+.ni-inj-item > input[type="number"]::-webkit-outer-spin-button,
+.ni-inj-item > input[type="number"]::-webkit-inner-spin-button,
+.ni-inj-extra-field input[type="number"]::-webkit-outer-spin-button,
+.ni-inj-extra-field input[type="number"]::-webkit-inner-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
+.ni-inj-item > input[type="number"],
+.ni-inj-extra-field input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+/* 附加参数行：占满整行，放在模块行下方 */
+.ni-inj-extra {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--color-border-tertiary);
+}
+.ni-inj-extra-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}
+.ni-inj-extra-field input[type="number"] {
+  width: 104px;
+  height: 28px;
+}
+.ni-inj-extra-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.ni-inj-extra-label i {
+  color: var(--color-text-tertiary);
+  font-size: 13px;
+}
+/* 窄面板：模块名换到上一行，三个控件并排 */
+@container (max-width: 430px) {
+  .ni-inj-head,
+  .ni-inj-item {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ni-inj-head > span:first-child {
+    visibility: hidden;
+  }
+  .ni-inj-name {
+    grid-column: 1 / -1;
+  }
+}
 
 /* 标题行：有进度时去掉底部 margin，进度条贴底*/
 .ni-ctitle { display: flex; align-items: center; gap: 6px; position: relative; }
@@ -1481,7 +1785,7 @@
 
 /* 手机端：收紧图标按钮间距*/
 .ni-tool-row { gap: 4px; flex-wrap: wrap; }
-.ni-icon-btn { padding: 4px 6px; min-width: 28px; }
+.ni-icon-btn { min-width: 28px; }
 
 /* 底栏导航手机端收紧*/
 .ni-btm-nav { gap: 0; }
@@ -3096,12 +3400,12 @@ select.ni-modal-input {
 
 /* 修补关联按钮*/
 .ni-plot-link-btn {
-  color: #7B5EA7;
-  border-color: #C9B8E8;
+  color: var(--ni-primary, #7B5EA7);
+  border-color: var(--ni-primary-border, #C9B8E8);
 }
 .ni-plot-link-btn > i { position: relative; top: 1px; }
 .ni-plot-link-btn:hover {
-  background: #F3EEFF;
+  background: var(--ni-primary-soft, #F3EEFF);
 }
 .ni-plot-link-btn:disabled {
   opacity: 0.6;
@@ -4185,11 +4489,7 @@ select.ni-modal-input {
 .ni-app.ni-modern .ni-btn-w:hover:not(:disabled) { background: var(--ni-success-soft); }
 .ni-app.ni-modern .ni-btn-ghost { border-color: transparent; background: transparent; }
 .ni-app.ni-modern .ni-btn-ghost:hover:not(:disabled) { background: var(--color-background-secondary); }
-.ni-app.ni-modern .ni-icon-btn { border-radius: var(--ni-radius-s); border: 1px solid transparent; }
-.ni-app.ni-modern .ni-icon-btn:hover { background: var(--color-background-secondary); }
-.ni-app.ni-modern .ni-icon-btn.active { background: var(--ni-primary-soft); border-color: var(--ni-primary-border); }
-.ni-app.ni-modern .ni-api-panel,
-.ni-app.ni-modern .ni-inj-panel {
+.ni-app.ni-modern .ni-api-panel {
   border: 1px solid var(--color-border-tertiary);
   border-radius: var(--ni-radius-m);
   background: var(--color-background-secondary);
@@ -4307,7 +4607,6 @@ select.ni-modal-input {
 .ni-app.ni-modern .ni-card { border-radius: var(--ni-radius-l); border: 1px solid var(--ni-primary-alpha-15, rgba(184,70,106,.15)); box-shadow: 0 2px 10px rgba(120,60,80,.06), 0 1px 2px rgba(120,60,80,.05); }
 .ni-app.ni-modern .ni-ctitle { border-radius: var(--ni-radius-m) var(--ni-radius-m) 0 0; }
 .ni-app.ni-modern .ni-btn { border-radius: 999px; padding-left: 16px; padding-right: 16px; font-weight: 500; }
-.ni-app.ni-modern .ni-icon-btn { border-radius: 999px; width: 30px; height: 30px; }
 .ni-app.ni-modern .ni-field input, .ni-app.ni-modern .ni-field select, .ni-app.ni-modern .ni-field textarea, .ni-app.ni-modern .ni-kb-inp { border-radius: var(--ni-radius-m); }
 .ni-app.ni-modern .ni-tab { border-radius: 999px; padding-left: 12px; padding-right: 12px; }
 .ni-app.ni-modern .ni-ctitle-toggle, .ni-app.ni-modern .ni-stage-link, .ni-app.ni-modern .ni-bp { border-radius: 999px; }
@@ -4474,17 +4773,6 @@ select.ni-modal-input {
 .ni-app.ni-modern .ni-tab-row.ni-plot-tab-row { gap: 10px; }
 .ni-app.ni-modern .ni-tab-row.ni-plot-tab-row .ni-tab { padding: 5px 16px; }
 
-/* ============================================================
-   隔离酒馆的全局元素样式
-   酒馆自带 input / select / button / textarea / small / code / a 的颜色规则
-   （一律跟随酒馆主题的 --SmartThemeBodyColor），会把插件里没有单独写颜色的
-   控件染成白色。这里让它们一律继承插件自己的文字色；占位符统一用淡色。
-   :where() 不增加优先级，只和酒馆的元素规则打平、靠书写顺序取胜，
-   不会影响插件里任何带 class 的规则。
-   ============================================================ */
-:where(#ni-app) :is(button, input, select, textarea, small, code, a, label) {
-  color: inherit;
-}
 /* 酒馆给 textarea 的占位符颜色加了 !important，这里只能同样用 !important 压回去 */
 #ni-app :is(input, textarea, .text_pole)::placeholder {
   color: var(--color-text-tertiary) !important;

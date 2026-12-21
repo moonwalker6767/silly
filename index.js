@@ -600,10 +600,11 @@ function niLoadSettings() {
     niUpgradeLegacyTbDefaultPrompts(saved);
     if (niUpgradeRoleplayPrompt(saved)) saveSettingsDebounced();
     // v1.2.0 初版把默认主题换成了雾白；改回蔷薇默认，并把当时写入的雾白配色清掉
-    if (saved.themePreset && !/^(default|custom|user:.*)$/.test(String(saved.themePreset))) saved.themePreset = 'default';
+    if (saved.themePreset && !/^(default|light-green|dark-parchment|custom|user:.*)$/.test(String(saved.themePreset))) saved.themePreset = 'default';
+    // 内置主题不再支持覆盖记录（覆盖会弄丢 modern 标记），旧记录整体清掉
     if (saved.themePresetOverrides && typeof saved.themePresetOverrides === 'object') {
-        delete saved.themePresetOverrides.default;
-        ['mist', 'midnight', 'rose-classic', 'paper-note', 'paper-note-dark'].forEach(id => delete saved.themePresetOverrides[id]);
+        delete saved.themePresetOverrides;
+        saveSettingsDebounced();
     }
     if ((saved.themePreset || 'default') === 'default' && String(saved.themePrimary || '').toUpperCase() === '#5B6CFF') {
         ['Primary', 'Success', 'Pivot', 'Warning', 'Background', 'Text'].forEach(k => { delete saved[`theme${k}`]; });
@@ -4352,7 +4353,11 @@ jQuery(async () => {
     // 注入设置折叠
     $app.on('click', '#ni-inj-toggle', () => {
         const body = document.getElementById('ni-inj-body');
-        if (body) body.style.display = body.style.display === 'none' ? '' : 'none';
+        if (!body) return;
+        const isOpen = body.style.display !== 'none';
+        body.style.display = isOpen ? 'none' : '';
+        const chevron = document.querySelector('#ni-inj-toggle .ni-inj-chevron');
+        if (chevron) chevron.style.transform = isOpen ? '' : 'rotate(180deg)';
     });
     $app.on('input change', '#ni-inj-depth, #ni-recall-topk, #ni-recall-thresh, #ni-vec-msg-tag, #ni-vec-msg-count, #ni-vec-inj-pos, #ni-vec-inj-role, #ni-char-inj-pos, #ni-char-inj-depth, #ni-char-inj-role, #ni-plot-inj-pos, #ni-plot-inj-depth, #ni-plot-inj-role, #ni-plot-inj-max-tokens, #ni-dev-inj-pos, #ni-dev-inj-depth, #ni-dev-inj-role, #ni-global-head-inj-pos, #ni-global-head-inj-depth, #ni-global-head-inj-role, #ni-global-tail-inj-pos, #ni-global-tail-inj-depth, #ni-global-tail-inj-role', () => niSaveSettings());
     $app.on('input change', '#ni-plot-inj-max-tokens', () => niUpdateStageInjectionBudgetNote());
@@ -4362,16 +4367,6 @@ jQuery(async () => {
         saveSettingsDebounced();
         await niBuildStagesWithChunksIfNeeded();
     }); // 直接采用本次选择，切换后立即刷新 token 估算与注入模式
-
-    // 注入设置手风琴切换
-    $app.on('click', '.ni-inj-acc-header', function() {
-        const header = $(this);
-        const key = header.data('ni-acc');
-        const panel = q(`#ni-inj-panel-${key}`);
-        const isOpen = header.hasClass('open');
-        header.toggleClass('open', !isOpen);
-        if (panel) panel.classList.toggle('open', !isOpen);
-    });
 
     // 世界设定注入设置 change
     $app.on('input change', '#ni-world-inj-pos, #ni-world-inj-depth, #ni-world-inj-role', () => niSaveSettings());
@@ -5122,6 +5117,10 @@ jQuery(async () => {
 
     // 外观配色
     $app.on('click', '#ni-theme-toggle-head', () => niThemeEditor.togglePanel());
+    $app.on('click', '.ni-theme-card', function() {
+        niThemeEditor.setPreset(this.dataset.themeCard);
+    });
+    $app.on('click', '#ni-theme-reset-surface', () => niThemeEditor.resetSurface());
     $app.on('change', '#ni-theme-preset', function() {
         niThemeEditor.setPreset(this.value);
     });
@@ -5149,15 +5148,6 @@ jQuery(async () => {
     $app.on('change', '#ni-theme-icon-replace', function() {
         niThemeEditor.setIconReplace(this.checked);
     });
-    $app.on('click', '#ni-theme-import', () => q('#ni-theme-import-file')?.click());
-    $app.on('change', '#ni-theme-import-file', function() {
-        niThemeEditor.importPresetFile(this.files?.[0]);
-        this.value = '';
-    });
-    $app.on('click', '#ni-theme-export', () => niThemeEditor.exportPreset());
-    $app.on('click', '#ni-theme-delete', () => niThemeEditor.deletePreset());
-    $app.on('click', '#ni-theme-new', () => niThemeEditor.newPreset());
-    $app.on('click', '#ni-theme-save', () => niThemeEditor.savePreset());
 
     // 全局提示词面板
     $app.on('click', '#ni-global-prompt-btn', () => niToggleGlobalPrompt());

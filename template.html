@@ -319,270 +319,159 @@
       </div>
 
       <!-- Injection Settings Card-->
+      <!-- Injection Settings Card：矩阵式排布（列头 + 模块行），所有模块一屏可见 -->
       <div class="ni-card ni-inj-card">
         <div class="ni-ctitle ni-ctitle-toggle" id="ni-inj-toggle">
           <span class="ni-ctitle-label"><i class="ti ti-settings"></i>注入设置</span>
+          <span class="ni-inj-summary">7 个模块 · 位置 / 深度 / 角色</span>
+          <i class="ti ti-chevron-down ni-inj-chevron"></i>
         </div>
-        <div id="ni-inj-body" style="display:none">
+        <div id="ni-inj-body" class="ni-inj-body" style="display:none">
+          <div class="ni-inj-head" aria-hidden="true">
+            <span>模块</span>
+            <span>注入位置</span>
+            <span>注入深度</span>
+            <span>消息角色</span>
+          </div>
+          <div class="ni-inj-list">
 
-          <!-- Accordion: 全局提示词-->
-          <div class="ni-inj-acc-header" data-ni-acc="global">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-code"></i><span>全局提示词</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-code"></i><span>全局 · 头部提示词</span></div>
+              <select id="ni-global-head-inj-pos" title="全局头部提示词 · 注入位置">
+                <option value="2" selected>主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1">聊天内</option>
+              </select>
+              <input type="number" id="ni-global-head-inj-depth" value="0" min="0" max="9999" title="全局头部提示词 · 注入深度">
+              <select id="ni-global-head-inj-role" title="全局头部提示词 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
             </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-global">
-            <div class="ni-inj-subtitle">头部提示词</div>
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-global-head-inj-pos">
-                  <option value="2" selected>主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1">聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-global-head-inj-depth" value="0" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-global-head-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-            <div class="ni-inj-subtitle">尾部提示词</div>
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-global-tail-inj-pos">
-                  <option value="2">主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1" selected>聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-global-tail-inj-depth" value="0" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-global-tail-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-          </div>
 
-          <!-- Accordion: 角色人设-->
-          <div class="ni-inj-acc-header" data-ni-acc="char">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-user"></i><span>角色人设</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-code"></i><span>全局 · 尾部提示词</span></div>
+              <select id="ni-global-tail-inj-pos" title="全局尾部提示词 · 注入位置">
+                <option value="2">主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1" selected>聊天内</option>
+              </select>
+              <input type="number" id="ni-global-tail-inj-depth" value="0" min="0" max="9999" title="全局尾部提示词 · 注入深度">
+              <select id="ni-global-tail-inj-role" title="全局尾部提示词 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
             </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-char">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-char-inj-pos">
-                  <option value="2" selected>主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1">聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-char-inj-depth" value="4" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-char-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-          </div>
 
-          <!-- Accordion: 阶段剧情-->
-          <div class="ni-inj-acc-header" data-ni-acc="plot">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-timeline"></i><span>阶段剧情（未向量）</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-user"></i><span>角色人设</span></div>
+              <select id="ni-char-inj-pos" title="角色人设 · 注入位置">
+                <option value="2" selected>主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1">聊天内</option>
+              </select>
+              <input type="number" id="ni-char-inj-depth" value="4" min="0" max="9999" title="角色人设 · 注入深度">
+              <select id="ni-char-inj-role" title="角色人设 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
             </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-plot">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-plot-inj-pos">
-                  <option value="2">主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1" selected>聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-plot-inj-depth" value="4" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-plot-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-            <div class="ni-inj-row ni-inj-row-single">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>单轮最多 Token <i class="ti ti-info-circle" title="未向量阶段剧情每次发送时的总注入上限。超过后优先保留当前阶段，再使用阶段概括，避免大量阶段导致酒馆卡死。"></i></label>
-                <input type="number" id="ni-plot-inj-max-tokens" value="32000" min="256" max="200000" step="500">
-              </div>
-            </div>
-          </div>
 
-          <!-- Accordion: 偏差注入-->
-          <div class="ni-inj-acc-header" data-ni-acc="dev">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-ruler-measure"></i><span>偏差注入</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
-            </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-dev">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-dev-inj-pos">
-                  <option value="2" selected>主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1">聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-dev-inj-depth" value="0" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-dev-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-timeline"></i><span>阶段剧情<small>未向量时</small></span></div>
+              <select id="ni-plot-inj-pos" title="阶段剧情（未向量） · 注入位置">
+                <option value="2">主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1" selected>聊天内</option>
+              </select>
+              <input type="number" id="ni-plot-inj-depth" value="4" min="0" max="9999" title="阶段剧情（未向量） · 注入深度">
+              <select id="ni-plot-inj-role" title="阶段剧情（未向量） · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
+              <div class="ni-inj-extra">
+                <label class="ni-inj-extra-field">
+                  <span class="ni-inj-extra-label">单轮最多 Token <i class="ti ti-info-circle" title="未向量阶段剧情每次发送时的总注入上限。超过后优先保留当前阶段，再使用阶段概括，避免大量阶段导致酒馆卡死。"></i></span>
+                  <input type="number" id="ni-plot-inj-max-tokens" value="32000" min="256" max="200000" step="500">
+                </label>
               </div>
             </div>
-          </div>
 
-          <!-- Accordion: 向量块-->
-          <div class="ni-inj-acc-header" data-ni-acc="vec">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-vector"></i><span>向量块</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-ruler-measure"></i><span>偏差注入</span></div>
+              <select id="ni-dev-inj-pos" title="偏差注入 · 注入位置">
+                <option value="2" selected>主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1">聊天内</option>
+              </select>
+              <input type="number" id="ni-dev-inj-depth" value="0" min="0" max="9999" title="偏差注入 · 注入深度">
+              <select id="ni-dev-inj-role" title="偏差注入 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
             </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-vec">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-vec-inj-pos">
-                  <option value="2">主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1" selected>聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-inj-depth" value="4" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-vec-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-            <div class="ni-inj-row" style="margin-top:8px">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>最多召回片段数</label>
-                <input type="number" id="ni-recall-topk" value="3" min="1" max="20">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>向量相似度阈值</label>
-                <input type="number" id="ni-recall-thresh" value="0.5" min="0" max="1" step="0.05">
-              </div>
-              <div></div>
-            </div>
-          </div>
 
-          <!-- Accordion: 世界设定-->
-          <div class="ni-inj-acc-header" data-ni-acc="world">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-world"></i><span>世界设定</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
-            </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-world">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-world-inj-pos">
-                  <option value="2" selected>主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1">聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-world-inj-depth" value="4" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-world-inj-role">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-vector"></i><span>向量块</span></div>
+              <select id="ni-vec-inj-pos" title="向量块 · 注入位置">
+                <option value="2">主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1" selected>聊天内</option>
+              </select>
+              <input type="number" id="ni-inj-depth" value="4" min="0" max="9999" title="向量块 · 注入深度">
+              <select id="ni-vec-inj-role" title="向量块 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
+              <div class="ni-inj-extra">
+                <label class="ni-inj-extra-field">
+                  <span class="ni-inj-extra-label">最多召回片段数</span>
+                  <input type="number" id="ni-recall-topk" value="3" min="1" max="20">
+                </label>
+                <label class="ni-inj-extra-field">
+                  <span class="ni-inj-extra-label">向量相似度阈值</span>
+                  <input type="number" id="ni-recall-thresh" value="0.5" min="0" max="1" step="0.05">
+                </label>
               </div>
             </div>
-          </div>
 
-          <!-- Accordion: 文风-->
-          <div class="ni-inj-acc-header" data-ni-acc="style">
-            <div class="ni-inj-acc-left">
-              <i class="ti ti-writing"></i><span>文风</span><i class="ti ti-chevron-down ni-inj-acc-chevron"></i>
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-world"></i><span>世界设定</span></div>
+              <select id="ni-world-inj-pos" title="世界设定 · 注入位置">
+                <option value="2" selected>主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1">聊天内</option>
+              </select>
+              <input type="number" id="ni-world-inj-depth" value="4" min="0" max="9999" title="世界设定 · 注入深度">
+              <select id="ni-world-inj-role" title="世界设定 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
             </div>
-          </div>
-          <div class="ni-inj-panel" id="ni-inj-panel-style">
-            <div class="ni-inj-row">
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入位置</label>
-                <select id="ni-style-inj-pos2">
-                  <option value="2" selected>主提示前</option>
-                  <option value="0">主提示后</option>
-                  <option value="1">聊天内</option>
-                </select>
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>注入深度</label>
-                <input type="number" id="ni-style-inj-depth2" value="4" min="0" max="9999">
-              </div>
-              <div class="ni-field" style="margin-bottom:0">
-                <label>消息角色</label>
-                <select id="ni-style-inj-role2">
-                  <option value="0" selected>系统</option>
-                  <option value="1">用户</option>
-                  <option value="2">助手</option>
-                </select>
-              </div>
-            </div>
-          </div>
 
+            <div class="ni-inj-item">
+              <div class="ni-inj-name"><i class="ti ti-writing"></i><span>文风</span></div>
+              <select id="ni-style-inj-pos2" title="文风 · 注入位置">
+                <option value="2" selected>主提示前</option>
+                <option value="0">主提示后</option>
+                <option value="1">聊天内</option>
+              </select>
+              <input type="number" id="ni-style-inj-depth2" value="4" min="0" max="9999" title="文风 · 注入深度">
+              <select id="ni-style-inj-role2" title="文风 · 消息角色">
+                <option value="0" selected>系统</option>
+                <option value="1">用户</option>
+                <option value="2">助手</option>
+              </select>
+            </div>
+
+          </div>
         </div>
       </div>
 
@@ -1225,109 +1114,100 @@
           <i class="ti ti-chevron-down" id="ni-theme-chevron" style="margin-left:auto;font-size:14px;color:var(--color-text-tertiary);transition:transform .2s;"></i>
         </div>
         <div id="ni-theme-body" style="display:none">
-          <div class="ni-field ni-theme-preset-row">
-            <label>主题</label>
-            <div class="ni-theme-preset-controls">
-              <select id="ni-theme-preset" class="ni-theme-select">
-                <option value="default">默认</option>
-              </select>
-              <button class="ni-theme-tool-btn" id="ni-theme-import" title="导入"><i class="ti ti-file-import"></i></button>
-              <button class="ni-theme-tool-btn" id="ni-theme-export" title="导出"><i class="ti ti-file-export"></i></button>
-              <button class="ni-theme-tool-btn" id="ni-theme-new" title="新建"><i class="ti ti-plus"></i></button>
-              <button class="ni-theme-tool-btn" id="ni-theme-delete" title="删除"><i class="ti ti-trash"></i></button>
-              <button class="ni-theme-tool-btn" id="ni-theme-save" title="保存"><i class="ti ti-device-floppy"></i></button>
+          <!-- 当前主题 id 的状态载体（不再显示为下拉框，改用下方的主题卡片选择） -->
+          <select id="ni-theme-preset" hidden aria-hidden="true"><option value="default">纸墨</option></select>
+
+          <section class="ni-theme-sec">
+            <div class="ni-theme-sec-title">主题</div>
+            <div class="ni-theme-cards" id="ni-theme-cards"></div>
+          </section>
+
+          <section class="ni-theme-sec">
+            <div class="ni-theme-sec-title">显示效果</div>
+            <div class="ni-switch-list">
+              <label class="ni-switch-row" id="ni-theme-surface-switch-row">
+                <span class="ni-switch-text">
+                  <span class="ni-switch-label">跟随美化</span>
+                  <span class="ni-switch-desc">底色与文字跟随酒馆页面主题</span>
+                </span>
+                <span class="ni-switch-wrap">
+                  <input type="checkbox" id="ni-theme-surface-follow" style="position:absolute;opacity:0;width:0;height:0">
+                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                  <span class="ni-switch-txt" id="ni-theme-surface-state">开</span>
+                </span>
+              </label>
+              <label class="ni-switch-row" id="ni-theme-borderless-row">
+                <span class="ni-switch-text">
+                  <span class="ni-switch-label">去除边框</span>
+                  <span class="ni-switch-desc">隐藏卡片与面板的边框线</span>
+                </span>
+                <span class="ni-switch-wrap">
+                  <input type="checkbox" id="ni-theme-borderless" style="position:absolute;opacity:0;width:0;height:0">
+                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                  <span class="ni-switch-txt" id="ni-theme-borderless-state">关</span>
+                </span>
+              </label>
+              <label class="ni-switch-row" id="ni-theme-cardless-row">
+                <span class="ni-switch-text">
+                  <span class="ni-switch-label">去除卡片</span>
+                  <span class="ni-switch-desc">卡片不再有底色与阴影，内容直接铺在页面上</span>
+                </span>
+                <span class="ni-switch-wrap">
+                  <input type="checkbox" id="ni-theme-cardless" style="position:absolute;opacity:0;width:0;height:0">
+                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                  <span class="ni-switch-txt" id="ni-theme-cardless-state">关</span>
+                </span>
+              </label>
+              <label class="ni-switch-row" id="ni-theme-statusbar-follow-row">
+                <span class="ni-switch-text">
+                  <span class="ni-switch-label">状态栏跟随</span>
+                  <span class="ni-switch-desc">底部剧情状态栏跟随当前主题配色</span>
+                </span>
+                <span class="ni-switch-wrap">
+                  <input type="checkbox" id="ni-theme-statusbar-follow" style="position:absolute;opacity:0;width:0;height:0">
+                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                  <span class="ni-switch-txt" id="ni-theme-statusbar-follow-state">关</span>
+                </span>
+              </label>
+              <label class="ni-switch-row" id="ni-theme-icon-replace-row" title="使用阿里 iconfont 替换插件图标">
+                <span class="ni-switch-text">
+                  <span class="ni-switch-label">图标替换</span>
+                  <span class="ni-switch-desc">使用阿里 iconfont 字体替换插件图标</span>
+                </span>
+                <span class="ni-switch-wrap">
+                  <input type="checkbox" id="ni-theme-icon-replace" style="position:absolute;opacity:0;width:0;height:0">
+                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                  <span class="ni-switch-txt" id="ni-theme-icon-replace-state">关</span>
+                </span>
+              </label>
             </div>
-          </div>
-          <input type="file" id="ni-theme-import-file" accept=".json,application/json" style="display:none">
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-primary">主色</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-primary" class="ni-theme-color-input" data-theme-color="primary" value="#A0445E">
-              <span class="ni-theme-swatch" id="ni-theme-primary-swatch"></span>
-              <input type="text" id="ni-theme-primary-code" class="ni-theme-code" data-theme-color-code="primary" value="#A0445E" spellcheck="false" inputmode="text">
+          </section>
+
+          <section class="ni-theme-sec" id="ni-theme-surface-sec">
+            <div class="ni-theme-sec-title">
+              <span>底色微调</span>
+              <button type="button" class="ni-theme-reset is-hidden" id="ni-theme-reset-surface" title="恢复主题默认的背景与文字颜色"><i class="ti ti-rotate-clockwise"></i>恢复主题默认</button>
             </div>
-          </div>
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-success">次色</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-success" class="ni-theme-color-input" data-theme-color="success" value="#1D9E75">
-              <span class="ni-theme-swatch" id="ni-theme-success-swatch"></span>
-              <input type="text" id="ni-theme-success-code" class="ni-theme-code" data-theme-color-code="success" value="#1D9E75" spellcheck="false" inputmode="text">
+            <div class="ni-theme-surface-grid">
+              <div class="ni-theme-surface-field">
+                <label for="ni-theme-background">背景</label>
+                <div class="ni-theme-color-wrap">
+                  <input type="color" id="ni-theme-background" class="ni-theme-color-input" data-theme-color="background" value="#F4ECD8">
+                  <span class="ni-theme-swatch" id="ni-theme-background-swatch"></span>
+                  <input type="text" id="ni-theme-background-code" class="ni-theme-code" data-theme-color-code="background" value="#F4ECD8" spellcheck="false" inputmode="text">
+                </div>
+              </div>
+              <div class="ni-theme-surface-field">
+                <label for="ni-theme-text">文字</label>
+                <div class="ni-theme-color-wrap">
+                  <input type="color" id="ni-theme-text" class="ni-theme-color-input" data-theme-color="text" value="#3A2E24">
+                  <span class="ni-theme-swatch" id="ni-theme-text-swatch"></span>
+                  <input type="text" id="ni-theme-text-code" class="ni-theme-code" data-theme-color-code="text" value="#3A2E24" spellcheck="false" inputmode="text">
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-pivot">强调</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-pivot" class="ni-theme-color-input" data-theme-color="pivot" value="#D68AC2">
-              <span class="ni-theme-swatch" id="ni-theme-pivot-swatch"></span>
-              <input type="text" id="ni-theme-pivot-code" class="ni-theme-code" data-theme-color-code="pivot" value="#D68AC2" spellcheck="false" inputmode="text">
-            </div>
-          </div>
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-warning">警示</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-warning" class="ni-theme-color-input" data-theme-color="warning" value="#C05A62">
-              <span class="ni-theme-swatch" id="ni-theme-warning-swatch"></span>
-              <input type="text" id="ni-theme-warning-code" class="ni-theme-code" data-theme-color-code="warning" value="#C05A62" spellcheck="false" inputmode="text">
-            </div>
-          </div>
-          <div class="ni-theme-divider"></div>
-          <label class="ni-switch-row" id="ni-theme-surface-switch-row">
-            <span class="ni-switch-label">跟随美化</span>
-            <span class="ni-switch-wrap">
-              <input type="checkbox" id="ni-theme-surface-follow" style="position:absolute;opacity:0;width:0;height:0">
-              <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-              <span class="ni-switch-txt" id="ni-theme-surface-state" style="display:inline-block;font-size:11px;font-weight:700;transition:color .2s;color:var(--ni-primary,#A0445E)">开</span>
-            </span>
-          </label>
-          <label class="ni-switch-row" id="ni-theme-borderless-row">
-            <span class="ni-switch-label">去除边框</span>
-            <span class="ni-switch-wrap">
-              <input type="checkbox" id="ni-theme-borderless" style="position:absolute;opacity:0;width:0;height:0">
-              <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-              <span class="ni-switch-txt" id="ni-theme-borderless-state" style="display:inline-block;font-size:11px;font-weight:700;transition:color .2s;color:var(--ni-primary,#A0445E)">关</span>
-            </span>
-          </label>
-          <label class="ni-switch-row" id="ni-theme-cardless-row">
-            <span class="ni-switch-label">去除卡片</span>
-            <span class="ni-switch-wrap">
-              <input type="checkbox" id="ni-theme-cardless" style="position:absolute;opacity:0;width:0;height:0">
-              <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-              <span class="ni-switch-txt" id="ni-theme-cardless-state" style="display:inline-block;font-size:11px;font-weight:700;transition:color .2s;color:var(--ni-primary,#A0445E)">关</span>
-            </span>
-          </label>
-          <label class="ni-switch-row" id="ni-theme-statusbar-follow-row">
-            <span class="ni-switch-label">状态栏跟随</span>
-            <span class="ni-switch-wrap">
-              <input type="checkbox" id="ni-theme-statusbar-follow" style="position:absolute;opacity:0;width:0;height:0">
-              <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-              <span class="ni-switch-txt" id="ni-theme-statusbar-follow-state" style="display:inline-block;font-size:11px;font-weight:700;transition:color .2s;color:var(--ni-primary,#A0445E)">关</span>
-            </span>
-          </label>
-          <label class="ni-switch-row" id="ni-theme-icon-replace-row" title="使用阿里 iconfont 替换插件图标">
-            <span class="ni-switch-label">图标替换</span>
-            <span class="ni-switch-wrap">
-              <input type="checkbox" id="ni-theme-icon-replace" style="position:absolute;opacity:0;width:0;height:0">
-              <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-              <span class="ni-switch-txt" id="ni-theme-icon-replace-state" style="display:inline-block;font-size:11px;font-weight:700;transition:color .2s;color:var(--ni-primary,#A0445E)">关</span>
-            </span>
-          </label>
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-background">背景</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-background" class="ni-theme-color-input" data-theme-color="background" value="#FFFDFA">
-              <span class="ni-theme-swatch" id="ni-theme-background-swatch"></span>
-              <input type="text" id="ni-theme-background-code" class="ni-theme-code" data-theme-color-code="background" value="#FFFDFA" spellcheck="false" inputmode="text">
-            </div>
-          </div>
-          <div class="ni-theme-custom-row">
-            <label for="ni-theme-text">文字</label>
-            <div class="ni-theme-color-wrap">
-              <input type="color" id="ni-theme-text" class="ni-theme-color-input" data-theme-color="text" value="#000000">
-              <span class="ni-theme-swatch" id="ni-theme-text-swatch"></span>
-              <input type="text" id="ni-theme-text-code" class="ni-theme-code" data-theme-color-code="text" value="#000000" spellcheck="false" inputmode="text">
-            </div>
-          </div>
+            <div class="ni-theme-hint" id="ni-theme-surface-hint">「跟随美化」开启时，底色与文字跟随酒馆页面，这里不可调整。</div>
+          </section>
         </div>
       </div>
 
