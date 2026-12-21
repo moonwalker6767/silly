@@ -802,7 +802,9 @@ function niDeleteApiProfile() {
     niRenderApiProfileSelects();
 }
 
-function niBindApiProfileControls() {
+function niBindApiProfileControls($root) {
+    if (!$root) return;
+    const $app = $root;
     $app.on('change', '.ni-api-profile-sel', function() { niApplyApiProfile(this.value); });
     $app.on('click', '.ni-api-profile-save', function() {
         niSaveApiProfile(this.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean');
@@ -3972,7 +3974,7 @@ jQuery(async () => {
 
     // 清洗区按钮
     $app.on('click', '#ni-clean-cfg-btn', () => niTogglePanel('ni-clean-api', 'ni-clean-cfg-btn'));
-    niBindApiProfileControls();
+    niBindApiProfileControls($app);
     niRenderApiProfileSelects();
     $app.on('click', '#ni-prompt-btn', () => niTogglePrompt());
     $app.on('click', '#ni-btn-clean', () => niHandleCleanButtonClick(true));
