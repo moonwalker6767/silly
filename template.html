@@ -594,28 +594,8 @@
           <button class="ni-icon-btn" id="ni-dev-cfg-btn" title="偏差分析设置"><i class="ti ti-settings"></i></button>
           <button class="ni-icon-btn" id="ni-dev-prompt-btn" title="编辑提示词"><i class="ti ti-code"></i></button>
         </div>
-        <p class="ni-desc">对比当前对话与当前激活阶段的原著参考内容，分析主线、人物行为、地点、支线的偏差。</p>
-        <div id="ni-dev-cfg-panel" hidden>
-          <div class="ni-dev-auto-line">
-            <label class="ni-dev-setting-label" for="ni-dev-auto-enabled">
-              <i class="ti ti-refresh"></i>
-              <span>自动更新</span>
-            </label>
-            <label class="ni-dev-auto-row ni-dev-auto-inline" for="ni-dev-auto-every">
-              <span>间隔</span>
-              <input type="text" id="ni-dev-auto-every" class="ni-kb-inp" value="10" inputmode="numeric" pattern="[0-9]*">
-              <em>层</em>
-            </label>
-            <label class="ni-toggle-wrap ni-dev-auto-check" for="ni-dev-auto-enabled">
-              <input type="checkbox" id="ni-dev-auto-enabled">
-              <span class="ni-cfg-chk"><i class="ti ti-check"></i></span>
-            </label>
-          </div>
-          <label class="ni-dev-cfg-row" for="ni-dev-manual-msg-count">
-            <span class="ni-dev-setting-label"><i class="ti ti-list-details"></i><span>手动更新读取</span></span>
-            <input type="text" id="ni-dev-manual-msg-count" class="ni-kb-inp" value="10" inputmode="numeric" pattern="[0-9]*">
-            <em>层</em>
-          </label>
+        <p class="ni-desc">对比当前对话与当前阶段的原著内容，找出和原著不一样的地方。每条事实后面标出来源楼层，方便回看。</p>
+        <div id="ni-dev-cfg-panel" class="ni-dev-cfg" hidden>
         </div>
         <div class="ni-prompt-box" id="ni-dev-pb">
           <div class="ni-pt-wrap">
@@ -623,7 +603,26 @@
             <button class="ni-pt-reset" id="ni-dev-pt-reset" title="恢复默认提示词"><i class="ti ti-rotate"></i></button>
           </div>
         </div>
-        <button class="ni-btn ni-btn-w" id="ni-btn-dev"><i class="ti ti-analyze"></i>分析当前偏差</button>
+        <div class="ni-dev-update-box">
+          <div class="ni-dev-update-row">
+            <span class="ni-dev-update-label"><i class="ti ti-refresh"></i>自动更新</span>
+            <span class="ni-switch-wrap ni-switch-row ni-dev-auto-check">
+              <label class="ni-switch-label"><input type="checkbox" id="ni-dev-auto-enabled"><span class="ni-switch-track"><span class="ni-switch-knob"></span></span><span class="ni-switch-txt">关</span></label>
+            </span>
+            <label class="ni-dev-auto-row ni-dev-auto-inline" for="ni-dev-auto-every">每隔
+              <input type="text" id="ni-dev-auto-every" class="ni-kb-inp" value="10" inputmode="numeric" pattern="[0-9]*">
+              层自动分析一次
+            </label>
+          </div>
+          <div class="ni-dev-update-row">
+            <span class="ni-dev-update-label"><i class="ti ti-hand-click"></i>手动更新</span>
+            <label class="ni-dev-auto-row ni-dev-auto-inline" for="ni-dev-manual-msg-count">读取最近
+              <input type="text" id="ni-dev-manual-msg-count" class="ni-kb-inp" value="10" inputmode="numeric" pattern="[0-9]*">
+              层
+            </label>
+            <button class="ni-btn ni-btn-p ni-btn-sm" id="ni-btn-dev" title="立即分析当前偏差"><i class="ti ti-analyze"></i>立即分析</button>
+          </div>
+        </div>
         <div id="ni-dev-note" class="ni-dev-note" role="status" aria-live="polite"></div>
         <div id="ni-dev-result-wrap" style="display:none;margin-top:10px;">
           <div id="ni-dev-result-toggle" class="ni-ctitle-toggle" style="font-size:11px;color:var(--color-text-tertiary);text-transform:uppercase;letter-spacing:.05em;font-weight:500;margin-bottom:6px;width:100%;" title="收起/展开">
@@ -1031,6 +1030,15 @@
             </div>
           </div>
         </div>
+        <div class="ni-source-block ni-source-block-compact">
+          <div class="ni-source-row">
+            <span class="ni-source-label"><i class="ti ti-database"></i>人设来源</span>
+            <select id="ni-char-source-mode" class="ni-source-select"></select>
+            <button type="button" class="ni-icon-btn ni-lore-refresh" id="ni-char-lore-refresh" title="刷新世界书条目"><i class="ti ti-refresh"></i></button>
+          </div>
+          <div class="ni-source-hint" id="ni-char-source-hint"></div>
+          <div class="ni-lore-picker" id="ni-char-lore-picker" hidden></div>
+        </div>
         <div class="ni-char-toolbar">
           <!-- 第一排：阶段抽屉 + 全开全关-->
           <div class="ni-toolbar-row" id="ni-char-stage-row" style="display:none">
@@ -1359,8 +1367,6 @@
           <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-export-btn"><i class="ti ti-file-export"></i>导出 ZIP</button>
           <button class="ni-btn ni-btn-w ni-btn-inline" id="ni-import-btn"><i class="ti ti-file-import"></i>导入 ZIP / JSON</button>
           <input type="file" id="ni-import-fi" style="display:none" accept=".zip,.json">
-          <button class="ni-btn ni-btn-inline" id="ni-vec-import-ext-btn" title="导入在外部生成好的切片与向量（JSON / JSONL），写入当前小说"><i class="ti ti-vector-triangle"></i>导入切片与向量</button>
-          <input type="file" id="ni-vec-import-ext-fi" style="display:none" accept=".json,.jsonl">
         </div>
         <div class="ni-import-result" id="ni-import-result" style="display:none"></div>
       </div>
@@ -1597,6 +1603,7 @@
 
 <div id="ni-fab-ring"></div>
 <div id="ni-fab" title="穿书存档">
+  <span id="ni-fab-stage">阶段</span>
   <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M14 6.5C14 6.5 10 5.5 5.5 6.5C4.7 6.7 4.2 7.3 4.2 8.1L4.2 21.5C4.2 22.1 4.8 22.5 5.4 22.3C8.5 21.3 11.5 21.5 14 22.5Z" fill="rgba(255,255,255,0.88)"/>
     <path d="M14 6.5C14 6.5 18 5.5 22.5 6.5C23.3 6.7 23.8 7.3 23.8 8.1L23.8 21.5C23.8 22.1 23.2 22.5 22.6 22.3C19.5 21.3 16.5 21.5 14 22.5Z" fill="rgba(255,255,255,0.72)"/>
@@ -1625,7 +1632,7 @@
       </div>
       <div class="ni-rcp-body">
         <div class="ni-pop-stage-row" id="ni-pop-stage-row">
-          <span class="ni-stage-lbl">商品</span>
+          <span class="ni-stage-lbl">阶段</span>
           <span class="ni-stage-val" id="ni-pop-stage-val">—</span>
           <span id="ni-pop-stage-arrow"></span>
         </div>

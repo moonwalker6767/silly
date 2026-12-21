@@ -171,6 +171,9 @@ import {
 import {
     NI_SOURCE_MODE_EXT,
     NI_SOURCE_MODE_OPTIONS,
+    NI_STYLE_SOURCE_OPTIONS,
+    niNormalizeStyleSourceMode,
+    niGetPresetEntries,
     niBuildLorebookText,
     niGetLorebookEntries,
     niMergeSourceTexts,
@@ -328,12 +331,13 @@ const DEFAULT_SETTINGS = {
     novelLibrary: [],     // 小说快照库 [{name, key, snapshot}]
     // 世界设定注入设置
     worldSourceMode: 'ext',   // 'ext'=本扩展提取 | 'lore'=角色卡世界书 | 'both'=两者合并
+    charSourceMode: 'ext',    // 角色人设来源，同上
     worldLoreIds:   [],       // 选中的世界书条目 id
     worldInjPos:   2,   // 默认主提示前
     worldInjDepth: 4,
     worldInjRole:  0,
     // 文风注入设置
-    styleSourceMode: 'ext',   // 同上
+    styleSourceMode: 'ai',    // 'ai' | 'lore-ai' | 'preset-ai' | 'direct'
     styleLoreIds:   [],
     styleInjPos:    2,
     styleInjDepth:  4,
@@ -590,7 +594,11 @@ function niLoadSettings() {
     niUpgradeLegacyTbDefaultPrompts(saved);
     if (niUpgradeRoleplayPrompt(saved)) saveSettingsDebounced();
     // v1.2.0 初版把默认主题换成了雾白；改回蔷薇默认，并把当时写入的雾白配色清掉
-    if (saved.themePreset === 'midnight') saved.themePreset = 'default';
+    if (saved.themePreset && !/^(default|custom|user:.*)$/.test(String(saved.themePreset))) saved.themePreset = 'default';
+    if (saved.themePresetOverrides && typeof saved.themePresetOverrides === 'object') {
+        delete saved.themePresetOverrides.default;
+        ['mist', 'midnight', 'rose-classic', 'paper-note', 'paper-note-dark'].forEach(id => delete saved.themePresetOverrides[id]);
+    }
     if ((saved.themePreset || 'default') === 'default' && String(saved.themePrimary || '').toUpperCase() === '#5B6CFF') {
         ['Primary', 'Success', 'Pivot', 'Warning', 'Background', 'Text'].forEach(k => { delete saved[`theme${k}`]; });
         saveSettingsDebounced();
@@ -925,6 +933,7 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.styleInjDepth = parseInt(q('#ni-style-inj-depth2')?.value)  ?? DEFAULT_SETTINGS.styleInjDepth;
     cfg.styleInjRole  = parseInt(q('#ni-style-inj-role2')?.value)   ?? DEFAULT_SETTINGS.styleInjRole;
     cfg.styleSourceMode = q('#ni-style-source-mode')?.value || cfg.styleSourceMode || DEFAULT_SETTINGS.styleSourceMode;
+    cfg.charSourceMode  = q('#ni-char-source-mode')?.value  || cfg.charSourceMode  || DEFAULT_SETTINGS.charSourceMode;
     cfg.styleSampleLen= parseInt(q('#ni-style-sample-len')?.value) || DEFAULT_SETTINGS.styleSampleLen;
     cfg.styleChunkIdx = parseInt(q('#ni-style-chunk-sel')?.value)  || 0;
     cfg.styleMode     = q('#ni-style-mode')?.value                 ?? DEFAULT_SETTINGS.styleMode;
@@ -938,6 +947,7 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
 // 世界书来源（本扩展 / 角色卡世界书）
 // ============================================================
 let _niLoreEntriesCache = null;
+let _niPresetEntriesCache = null;
 
 function niLoreEntries({ refresh = false } = {}) {
     if (refresh || !_niLoreEntriesCache) {
@@ -946,30 +956,52 @@ function niLoreEntries({ refresh = false } = {}) {
     return _niLoreEntriesCache;
 }
 
-function niBindSourceModeSelect(selectId, onChange) {
+function niPresetEntries({ refresh = false } = {}) {
+    if (refresh || !_niPresetEntriesCache) {
+        _niPresetEntriesCache = niGetPresetEntries(getContext, promptManager);
+    }
+    return _niPresetEntriesCache;
+}
+
+function niBindSourceModeSelect(selectId, onChange, options = NI_SOURCE_MODE_OPTIONS) {
     const select = q(selectId);
     if (!select || select.dataset.bound) return;
     select.dataset.bound = '1';
-    select.innerHTML = NI_SOURCE_MODE_OPTIONS.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('');
+    select.innerHTML = options.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('');
     select.addEventListener('change', () => onChange(select.value));
 }
 
-function niSyncSourceModeUi(mode, pickerId, hintId) {
+function niSyncSourceModeUi(mode, pickerId, hintId, hints = null) {
     const picker = q(pickerId);
-    if (picker) picker.hidden = mode === NI_SOURCE_MODE_EXT;
+    if (picker) picker.hidden = mode === NI_SOURCE_MODE_EXT || mode === 'ai';
     const hint = q(hintId);
     if (hint) {
-        hint.textContent = mode === NI_SOURCE_MODE_EXT
+        hint.textContent = hints?.[mode] ?? (mode === NI_SOURCE_MODE_EXT
             ? '使用本扩展从原著中提取的结果。'
             : mode === 'lore'
                 ? '只注入下方勾选的世界书条目。'
-                : '本扩展提取结果与勾选的世界书条目一起注入。';
+                : '本扩展提取结果与勾选的世界书条目一起注入。');
     }
 }
 
-function niRefreshLoreSourcePickers({ refresh = false } = {}) {
+const NI_STYLE_SOURCE_HINTS = {
+    'ai': 'AI 根据原文段落或粘贴的范文归纳文风，生成结果会注入提示词。',
+    'lore-ai': '把下方勾选的世界书条目当作范文，点「生成文风」让 AI 归纳；归纳结果会注入。',
+    'preset-ai': '把下方勾选的预设条目当作范文，点「生成文风」让 AI 归纳；归纳结果会注入。',
+    'direct': '直接把下方勾选的世界书 / 预设条目当作文风要求。这些条目酒馆本身已经注入，本扩展不再重复注入。',
+};
+
+function niStylePickerEntries() {
+    const mode = extension_settings[EXT_NAME]?.styleSourceMode || 'ai';
+    if (mode === 'lore-ai') return niLoreEntries();
+    if (mode === 'preset-ai') return niPresetEntries();
+    return niLoreEntries().concat(niPresetEntries());
+}
+
+function niRefreshLoreSourcePickers({ refresh = false } = {}, { reset = false } = {}) {
     const cfg = extension_settings[EXT_NAME] || {};
-    const entries = niLoreEntries({ refresh });
+    if (reset) { _niLoreEntriesCache = null; _niPresetEntriesCache = null; }
+    const entries = niLoreEntries({ refresh: refresh || reset });
     const worldPicker = q('#ni-world-lore-picker');
     if (worldPicker) {
         niRenderLorebookPicker(worldPicker, entries, cfg.worldLoreIds || [], ids => {
@@ -979,17 +1011,38 @@ function niRefreshLoreSourcePickers({ refresh = false } = {}) {
     }
     const stylePicker = q('#ni-style-lore-picker');
     if (stylePicker) {
-        niRenderLorebookPicker(stylePicker, entries, cfg.styleLoreIds || [], ids => {
+        const styleEntries = niStylePickerEntries();
+        const savedIds = (cfg.styleLoreIds || []).filter(id => styleEntries.some(e => String(e.uid) === String(id)));
+        niRenderLorebookPicker(stylePicker, styleEntries, savedIds, ids => {
             cfg.styleLoreIds = ids;
+            if (cfg.styleSourceMode === 'direct') {
+                S.styleGuide = niBuildLorebookText(styleEntries, ids, { header: '文风要求' });
+                const resEl = q('#ni-style-result');
+                if (resEl) resEl.value = S.styleGuide;
+            }
             saveSettingsDebounced();
         });
     }
+    const charPicker = q('#ni-char-lore-picker');
+    if (charPicker) {
+        niRenderLorebookPicker(charPicker, entries, cfg.charLoreIds || [], ids => {
+            cfg.charLoreIds = ids;
+            saveSettingsDebounced();
+        });
+    }
+    niSyncSourceModeUi(cfg.charSourceMode, '#ni-char-lore-picker', '#ni-char-source-hint');
     niSyncSourceModeUi(cfg.worldSourceMode, '#ni-world-lore-picker', '#ni-world-source-hint');
-    niSyncSourceModeUi(cfg.styleSourceMode, '#ni-style-lore-picker', '#ni-style-source-hint');
+    niSyncSourceModeUi(cfg.styleSourceMode, '#ni-style-lore-picker', '#ni-style-source-hint', NI_STYLE_SOURCE_HINTS);
 }
 
 function niBindLoreSourceControls() {
     const cfg = () => extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+    niBindSourceModeSelect('#ni-char-source-mode', mode => {
+        cfg().charSourceMode = mode;
+        niSyncSourceModeUi(mode, '#ni-char-lore-picker', '#ni-char-source-hint');
+        niRefreshLoreSourcePickers({ refresh: mode !== NI_SOURCE_MODE_EXT });
+        saveSettingsDebounced();
+    });
     niBindSourceModeSelect('#ni-world-source-mode', mode => {
         cfg().worldSourceMode = mode;
         niSyncSourceModeUi(mode, '#ni-world-lore-picker', '#ni-world-source-hint');
@@ -998,17 +1051,21 @@ function niBindLoreSourceControls() {
     });
     niBindSourceModeSelect('#ni-style-source-mode', mode => {
         cfg().styleSourceMode = mode;
-        niSyncSourceModeUi(mode, '#ni-style-lore-picker', '#ni-style-source-hint');
-        niRefreshLoreSourcePickers({ refresh: mode !== NI_SOURCE_MODE_EXT });
+        niSyncSourceModeUi(mode, '#ni-style-lore-picker', '#ni-style-source-hint', NI_STYLE_SOURCE_HINTS);
+        niRefreshLoreSourcePickers({ reset: true });
         saveSettingsDebounced();
-    });
-    ['#ni-world-lore-refresh', '#ni-style-lore-refresh'].forEach(id => {
+    }, NI_STYLE_SOURCE_OPTIONS);
+    ['#ni-world-lore-refresh', '#ni-style-lore-refresh', '#ni-char-lore-refresh'].forEach(id => {
         const btn = q(id);
         if (btn && !btn.dataset.bound) {
             btn.dataset.bound = '1';
-            btn.addEventListener('click', () => niRefreshLoreSourcePickers({ refresh: true }));
+            btn.addEventListener('click', () => niRefreshLoreSourcePickers({ reset: true }));
         }
     });
+    const saved = extension_settings[EXT_NAME] || {};
+    sv('#ni-world-source-mode', saved.worldSourceMode ?? DEFAULT_SETTINGS.worldSourceMode);
+    sv('#ni-char-source-mode',  saved.charSourceMode  ?? DEFAULT_SETTINGS.charSourceMode);
+    sv('#ni-style-source-mode', niNormalizeStyleSourceMode(saved.styleSourceMode));
 }
 
 function niBuildWorldLoreText() {
@@ -1018,7 +1075,13 @@ function niBuildWorldLoreText() {
 
 function niBuildStyleLoreText() {
     const cfg = extension_settings[EXT_NAME] || {};
-    return niBuildLorebookText(niLoreEntries(), cfg.styleLoreIds || [], { header: '文风执行指南' });
+    if (cfg.styleSourceMode !== 'direct') return '';
+    return niBuildLorebookText(niStylePickerEntries(), cfg.styleLoreIds || [], { header: '文风要求' });
+}
+
+function niBuildCharLoreText() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    return niBuildLorebookText(niLoreEntries(), cfg.charLoreIds || [], { header: '角色卡世界书·角色人设' });
 }
 
 async function niSaveStageRuntimeSettings({ saveMapping = false } = {}) {
@@ -1231,6 +1294,8 @@ function syncSettingsToUI() {
     sv('#ni-world-inj-depth',cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth);
     sv('#ni-world-inj-role', cfg.worldInjRole  ?? DEFAULT_SETTINGS.worldInjRole);
     sv('#ni-world-source-mode', cfg.worldSourceMode ?? DEFAULT_SETTINGS.worldSourceMode);
+    cfg.styleSourceMode = niNormalizeStyleSourceMode(cfg.styleSourceMode);
+    sv('#ni-char-source-mode',  cfg.charSourceMode  ?? DEFAULT_SETTINGS.charSourceMode);
     niRefreshLoreSourcePickers();
     // 文风设置
     sv('#ni-style-inj-pos2',  cfg.styleInjPos   ?? DEFAULT_SETTINGS.styleInjPos);
@@ -1408,6 +1473,12 @@ function niSyncDevAutoUI({ syncNote = false } = {}) {
     const enabled = !!q('#ni-dev-auto-enabled')?.checked;
     if (input) input.disabled = false;
     if (row) row.hidden = false;
+    const sw = q('.ni-dev-auto-check');
+    if (sw) {
+        sw.classList.toggle('ni-switch-off', !enabled);
+        const txt = sw.querySelector('.ni-switch-txt');
+        if (txt) txt.textContent = enabled ? '开' : '关';
+    }
     const noteEl = q('#ni-dev-note');
     if (!noteEl) return;
     if (syncNote) {
@@ -1779,7 +1850,6 @@ const {
     niVecFillMissing,
     niRenderVecStageSelector,
     niToggleStagePanel,
-    niImportExternalVectors,
 } = createVectorController({
     state: S,
     getSettings: () => extension_settings[EXT_NAME] || {},
@@ -2168,7 +2238,6 @@ Object.assign(window, {
     niVecFillMissing,
     niToggleStagePanel,
     niRenderVecStageSelector,
-    niImportExternalVectors,
 });
 
 function niResolveTransbookPlotStageIdx(plot) {
@@ -3676,8 +3745,16 @@ async function onPromptReady(eventData) {
                 ? '说明：以下为原著角色资料。标记为“用户扮演原著角色资料：<user>”的条目属于 <user> 的既有身份与人物基础，不是独立NPC；其他角色仍作为NPC演绎。'
                 : '说明：以下为原著角色NPC资料。已由“用户代入角色”映射到 <user> 的原著角色不会在此处作为独立NPC发送；其他角色仍作为NPC演绎。')
             : '说明：以下原著角色默认作为故事中的独立NPC处理，不默认等同于 <user>；不要把原著角色经历、剧情事件、身份关系或原著角色曾经做出的选择自动映射到 <user>。';
-        const charContent = `[原著角色人设]\n${charIntro}\n\n${charLines.join('\n\n')}\n[/原著角色人设]`;
+        const charContent = niMergeSourceTexts({
+            extText: `[原著角色人设]\n${charIntro}\n\n${charLines.join('\n\n')}\n[/原著角色人设]`,
+            loreText: niBuildCharLoreText(),
+            mode: cfg.charSourceMode,
+        });
         doInject(`${EXT_NAME}_char`, charContent, charPos, charDepth, charRole);
+    }
+    if (!charLines.length && cfg.charSourceMode === NI_SOURCE_MODE_LORE) {
+        const loreOnly = niBuildCharLoreText();
+        if (loreOnly) doInject(`${EXT_NAME}_char`, loreOnly, charPos, charDepth, charRole);
     }
 
     // ④ 世界设定注入
@@ -3705,12 +3782,10 @@ async function onPromptReady(eventData) {
     }
 
     // ── 文风注入 ──
-    const styleExtGuide = (q('#ni-style-result')?.value || S.styleGuide || '').trim();
-    const styleGuide = niMergeSourceTexts({
-        extText: styleExtGuide ? `[文风执行指南]\n${styleExtGuide}\n[/文风执行指南]` : '',
-        loreText: niBuildStyleLoreText(),
-        mode: cfg.styleSourceMode,
-    });
+    // 文风来源为「直接使用世界书 / 预设条目」时不注入：这些条目酒馆本身已经注入
+    const styleIsDirect = cfg.styleSourceMode === 'direct';
+    const styleExtGuide = styleIsDirect ? '' : (q('#ni-style-result')?.value || S.styleGuide || '').trim();
+    const styleGuide = styleIsDirect ? '' : (styleExtGuide ? `[文风执行指南]\n${styleExtGuide}\n[/文风执行指南]` : '');
     if (styleGuide) {
         const stylePos   = cfg.styleInjPos   ?? DEFAULT_SETTINGS.styleInjPos;
         const styleDepth = cfg.styleInjDepth ?? DEFAULT_SETTINGS.styleInjDepth;
@@ -3949,6 +4024,8 @@ jQuery(async () => {
                     .removeClass('openIcon').addClass('closedIcon');
                 icon.removeClass('closedIcon').addClass('openIcon');
                 content.removeClass('closedDrawer').addClass('openDrawer').css('display', '');
+                const appEl = document.getElementById('ni-app');
+                if (appEl) { appEl.classList.remove('ni-app-open'); void appEl.offsetWidth; appEl.classList.add('ni-app-open'); }
             } else {
                 icon.removeClass('openIcon').addClass('closedIcon');
                 content.removeClass('openDrawer').addClass('closedDrawer').css('display', 'none');
@@ -4240,7 +4317,7 @@ jQuery(async () => {
     // 世界设定：AI全部生成
     $app.on('click', '#ni-world-gen-all', () => niWorldGenAll());
     niBindLoreSourceControls();
-    niRefreshLoreSourcePickers({ refresh: true });
+    niRefreshLoreSourcePickers({ reset: true });
 
     // 世界设定：分类生成提示词
     $app.on('click', '#ni-world-prompt-btn', () => niTogglePanel('ni-world-pb', 'ni-world-prompt-btn'));
@@ -5116,29 +5193,6 @@ jQuery(async () => {
         if (f) { niImportData(f); this.value = ''; }
     });
 
-    // 导入外部切片与向量（JSON / JSONL）
-    $app.on('click', '#ni-vec-import-ext-btn', () => q('#ni-vec-import-ext-fi')?.click());
-    $app.on('change', '#ni-vec-import-ext-fi', async function() {
-        const f = this.files?.[0];
-        this.value = '';
-        if (!f) return;
-        const el = q('#ni-import-result');
-        const show = (msg, ok) => {
-            if (!el) { alert(msg); return; }
-            el.style.display = '';
-            el.className = `ni-import-result ${ok ? 'ni-import-ok' : 'ni-import-err'}`;
-            el.innerHTML = `<i class="ti ti-${ok ? 'circle-check' : 'alert-circle'}"></i> ${niEscHtml(msg)}`;
-        };
-        try {
-            const r = await niImportExternalVectors(f);
-            if (!r.ok) { if (r.message) show(r.message, false); return; }
-            show(`已导入 ${r.count} 个切片（${r.dims} 维）。${r.notes?.length ? '提示：' + r.notes.join('；') : ''}`, true);
-        } catch (e) {
-            console.error('[NI] 导入切片与向量失败:', e);
-            show(`导入失败：${e.message}`, false);
-        }
-    });
-
     // 清除缓存
     $app.on('click', '#ni-clear-vec-btn', () => niClearVecCache());
     $app.on('click', '#ni-clear-all-btn', () => niClearAllData());
@@ -5186,7 +5240,14 @@ jQuery(async () => {
         if (btn) btn.className = isOpen ? 'ti ti-chevron-down' : 'ti ti-chevron-up';
     });
     // 生成文风按钮
-    $app.on('click', '#ni-btn-style', () => niGenerateStyle());
+    $app.on('click', '#ni-btn-style', () => {
+        const cfg = extension_settings[EXT_NAME] || {};
+        const srcMode = niNormalizeStyleSourceMode(cfg.styleSourceMode);
+        if (srcMode === 'direct') { alert('当前文风来源是「直接使用世界书 / 预设条目」，不需要 AI 生成。勾选的条目会直接作为文风要求。'); return; }
+        if (srcMode === 'ai') { niGenerateStyle(); return; }
+        const sample = niBuildLorebookText(niStylePickerEntries(), cfg.styleLoreIds || [], { header: '范文' });
+        niGenerateStyle({ sample });
+    });
 
     // 切换到设置页时刷新小说库和缓存信息
     $app.on('click', '.ni-nav-btn[data-page="settings"]', () => {
@@ -5553,6 +5614,12 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (!val) return;
         const current = (stages || []).find(stage => stage.enabled !== false && Number(stage.stageIdx) === Number(curStageIdx));
         val.textContent = current?.title || current?.name || (current ? `阶段 ${current.stageIdx}` : '—');
+        const fabLabel = q('ni-fab-stage');
+        if (fabLabel) {
+            const num = Number(curStageIdx);
+            fabLabel.textContent = Number.isFinite(num) ? `第 ${num} 阶段` : '阶段';
+            fabLabel.title = val.textContent;
+        }
     }
 
     function niPopBuildStages(stages, curStageIdx, { alignActive = false } = {}) {
@@ -5582,6 +5649,34 @@ console.log('[NI-TB] 穿书模式模块已加载');
             </div>`
         ).join('');
         niPopSyncStageValue(active, curStageIdx);
+    }
+
+    // 节点与偏差分析的联动状态：done=已手动归档；triggered=偏差档案里出现了这个节点的情节；blocked=偏差档案里出现了让它难以再发生的事实；pending=尚未触发
+    function niPopNodeDevStatus(node) {
+        if (node?.done) return 'done';
+        let dev = '';
+        // 只看"与原著不一样"的部分（当前分支事实 + 当前偏差约束），仍保留的原著事实不算触发
+        try {
+            const sections = niGetDeviationSections() || {};
+            dev = [
+                ...(Array.isArray(sections.facts) ? sections.facts.map(f => f?.text || '') : []),
+                sections.currentConstraint || '',
+            ].filter(Boolean).join('\n');
+        } catch (_) { dev = ''; }
+        if (!dev.trim()) return 'pending';
+        const tokens = String(node?.title || '').split(/[，。、；：！？,;:!?\s·（）()「」《》\-—]+/).filter(t => t.length >= 2);
+        const titles = [node?.title, ...(Array.isArray(node?.events) ? node.events.map(e => e?.title || e?.text || e?.name || '') : [])].filter(t => t && String(t).length >= 2).map(String);
+        const lines = dev.split(/\n+/).map(l => l.replace(/^[-*•\d.、\s【】]+/, '').replace(/【[^】]*】/g, '')).filter(Boolean);
+        if (lines.some(line => titles.some(t => line.includes(t) || t.includes(line)) || tokens.some(tok => line.includes(tok)))) return 'triggered';
+        const hardRe = /(死亡|已死|身亡|死了|离队|离开|出走|背叛|失踪|失忆|被废|被贬|被囚|永久|再也无法|不復存在|不复存在)/;
+        if (lines.some(line => hardRe.test(line) && tokens.some(tok => line.includes(tok)))) return 'blocked';
+        return 'pending';
+    }
+
+    function niPopStatusIcon(status) {
+        if (status === 'done' || status === 'triggered') return '<i class="ti ti-check"></i>';
+        if (status === 'blocked') return '<span class="ni-nr-dot ni-nr-dot-red"></span>';
+        return '<span class="ni-nr-dot ni-nr-dot-green"></span>';
     }
 
     // ── 渲染节点列表 ──
@@ -5617,13 +5712,15 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const typeLbl = { main:'主线', sub:'支线', pivot:'关键转折' }[typeKey] || (n.type || '');
             const isDone = !!n.done;
             const isActive = gi === curIdx;
+            const devStatus = niPopNodeDevStatus(n);
+            const statusTitle = { done: '已归档', triggered: '偏差档案中已出现这段情节', blocked: '偏差档案中出现了让它难以再发生的事实', pending: '尚未触发' }[devStatus];
 
             const g = document.createElement('div');
             g.className = 'ni-node-group' + (isActive ? ' is-active-g' : '');
 
             const row = document.createElement('div');
             row.id = 'ni-pop-nr' + gi;
-            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '');
+            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus;
             row.innerHTML =
                 '<span class="ni-nr-num">' + String(i+1).padStart(2,'0') + '</span>' +
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
@@ -5634,7 +5731,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
                   '</div>' : '') +
                 '</span>' +
-                '<span class="ni-nr-status"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + (isDone ? '✔' : '') + '</span></span>';
+                '<span class="ni-nr-status" title="' + statusTitle + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
 
             row.title = isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点';
             row.addEventListener('click', function(e) {
@@ -5654,7 +5751,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 // fallback：兼容旧版
                 n.done = !n.done;
                 chkEl?.classList.toggle('checked', n.done);
-                if (chkEl) chkEl.textContent = n.done ? '✔' : '';
+                if (chkEl) chkEl.innerHTML = niPopStatusIcon(n.done ? 'done' : niPopNodeDevStatus({ ...n, done: false }));
                 row.classList.toggle('is-done', n.done);
                 niPopSyncFt(nodes);
                 if (typeof saveSettingsDebounced === 'function') saveSettingsDebounced();
@@ -5872,7 +5969,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
     function niPopSetVisible(show) {
         const fab = q('ni-fab'), ring = q('ni-fab-ring');
         if (fab)  fab.style.display  = show ? 'flex' : 'none';
-        if (ring) ring.style.display = show ? 'block' : 'none';
+        if (ring) ring.style.display = 'none';
     }
     window.niPopSetVisible = niPopSetVisible;
 
@@ -5884,19 +5981,17 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
         const _win = (typeof _niPopWin !== 'undefined') ? _niPopWin : window;
 
-        let bx = _win.innerWidth - 24 - 40;
-        let by = _win.innerHeight - 80 - 40;
+        let bx = _win.innerWidth - 24 - 100;
+        let by = _win.innerHeight - 80 - 36;
 
         function applyPos() {
-            bx = Math.max(0, Math.min(_win.innerWidth - 40, bx));
-            by = Math.max(0, Math.min(_win.innerHeight - 40, by));
+            const fw = fab.offsetWidth || 100, fh = fab.offsetHeight || 36;
+            bx = Math.max(0, Math.min(_win.innerWidth - fw, bx));
+            by = Math.max(0, Math.min(_win.innerHeight - fh, by));
             fab.style.left = bx + 'px';
             fab.style.top  = by + 'px';
             if (ring) {
-                ring.style.left   = (bx - 6) + 'px';
-                ring.style.top    = (by - 6) + 'px';
-                ring.style.width  = '52px';
-                ring.style.height = '52px';
+                ring.style.display = 'none';
             }
         }
         applyPos();
@@ -6190,7 +6285,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (_niPopDoc.getElementById('ni-popup-injected-css')) return;
         const style = _niPopDoc.createElement('style');
         style.id = 'ni-popup-injected-css';
-        style.textContent = `#ni-fab{position:fixed !important;width:40px !important;height:40px !important;border-radius:50% !important;z-index:2147483647 !important;cursor:grab;user-select:none;background:linear-gradient(135deg,#b8a8f8 0%,#9ac8f0 40%,#f0a8d0 100%) !important;box-shadow:0 4px 18px rgba(160,130,220,.38),0 1px 4px rgba(160,130,220,.2),inset 0 1px 2px rgba(255,255,255,.5) !important;display:none;align-items:center !important;justify-content:center !important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;}
+        style.textContent = `#ni-fab{position:fixed !important;width:auto !important;min-width:44px !important;height:36px !important;border-radius:999px !important;padding:0 12px 0 10px !important;z-index:2147483647 !important;cursor:grab;user-select:none;background:linear-gradient(135deg,#b8a8f8 0%,#9ac8f0 40%,#f0a8d0 100%) !important;box-shadow:0 4px 18px rgba(160,130,220,.38),0 1px 4px rgba(160,130,220,.2),inset 0 1px 2px rgba(255,255,255,.5) !important;display:none;align-items:center !important;justify-content:center !important;transition:transform .22s cubic-bezier(.34,1.56,.64,1),box-shadow .22s;visibility:visible !important;opacity:1 !important;pointer-events:auto !important;}
 #ni-fab::before{content:'' !important;position:absolute !important;inset:0 !important;border-radius:50% !important;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.45) 0%,transparent 65%) !important;pointer-events:none}
 #ni-fab.open{background:linear-gradient(135deg,#c8b8ff 0%,#a8d8ff 40%,#ffb8e0 100%) !important}
 #ni-fab:active{cursor:grabbing}

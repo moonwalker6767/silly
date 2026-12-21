@@ -4244,7 +4244,6 @@ select.ni-modal-input {
 }
 .ni-api-profile-row select:focus { border-color: var(--ni-primary-focus); }
 .ni-api-profile-row .ni-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
-#ni-vec-import-ext-btn { margin-top: 10px; }
 
 /* ============================================================
    v1.2.1 可读性修正：醒目的开关、工具栏内的 API 方案下拉
@@ -4274,3 +4273,72 @@ select.ni-modal-input {
   font-weight: 600; color: var(--color-text-primary);
 }
 .ni-api-profile-hint { font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
+
+/* ============================================================
+   v1.3.0 单一圆润主题 / 打开动画 / 穿书悬浮插件
+   ============================================================ */
+#ni-app.ni-app-open { animation: niAppOpen .38s cubic-bezier(.22,1.1,.36,1) both; }
+@keyframes niAppOpen {
+  0%   { opacity: 0; transform: translateY(14px) scale(.985); }
+  100% { opacity: 1; transform: none; }
+}
+.ni-app.ni-modern { --ni-radius-s: 10px; --ni-radius-m: 14px; --ni-radius-l: 20px; }
+.ni-app.ni-modern .ni-card { border-radius: var(--ni-radius-l); border: 1px solid var(--ni-primary-alpha-15, rgba(184,70,106,.15)); box-shadow: 0 2px 10px rgba(120,60,80,.06), 0 1px 2px rgba(120,60,80,.05); }
+.ni-app.ni-modern .ni-ctitle { border-radius: var(--ni-radius-m) var(--ni-radius-m) 0 0; }
+.ni-app.ni-modern .ni-btn { border-radius: 999px; padding-left: 16px; padding-right: 16px; font-weight: 500; }
+.ni-app.ni-modern .ni-icon-btn { border-radius: 999px; width: 30px; height: 30px; }
+.ni-app.ni-modern .ni-field input, .ni-app.ni-modern .ni-field select, .ni-app.ni-modern .ni-field textarea, .ni-app.ni-modern .ni-kb-inp { border-radius: var(--ni-radius-m); }
+.ni-app.ni-modern .ni-tab { border-radius: 999px; padding-left: 12px; padding-right: 12px; }
+.ni-app.ni-modern .ni-ctitle-toggle, .ni-app.ni-modern .ni-stage-link, .ni-app.ni-modern .ni-bp { border-radius: 999px; }
+.ni-app.ni-modern .ni-source-select { border-radius: 999px; }
+.ni-app.ni-modern .ni-switch-track { border-radius: 999px; }
+.ni-app.ni-modern .ni-dev-block, .ni-app.ni-modern .ni-source-block, .ni-app.ni-modern .ni-lore-list, .ni-app.ni-modern .ni-dev-kind-group { border-radius: var(--ni-radius-m); }
+
+/* 来源选择（紧凑） */
+.ni-source-block.ni-source-block-compact { margin: 4px 0 8px; padding: 6px 10px; border-radius: var(--ni-radius-m, 12px); }
+.ni-source-block-compact .ni-source-row { flex-wrap: wrap; }
+
+/* 偏差分析：自动间隔 + 手动更新 */
+#ni-dev-auto-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#ni-dev-auto-interval { width: 90px; }
+.ni-dev-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+
+/* 穿书悬浮插件：显示大阶段的胶囊 */
+#ni-fab.ni-fab-pill, #ni-fab { width: auto !important; min-width: 44px; height: 36px !important; border-radius: 999px !important; padding: 0 12px 0 10px; background: linear-gradient(135deg, #d9708f 0%, #b8466a 60%, #9b3a5a 100%) !important; box-shadow: 0 6px 18px rgba(184,70,106,.35), inset 0 1px 2px rgba(255,255,255,.35) !important; }
+#ni-fab svg { width: 16px; height: 16px; }
+#ni-fab-stage { color: #fff; font-size: 12px; font-weight: 600; margin-left: 4px; white-space: nowrap; letter-spacing: .02em; text-shadow: 0 1px 1px rgba(0,0,0,.15); }
+#ni-fab::after { content: ''; width: 6px; height: 6px; border-right: 1.5px solid #fff; border-bottom: 1.5px solid #fff; transform: rotate(45deg); margin-left: 6px; opacity: .8; }
+
+/* 节点状态：绿点=未触发，勾=已触发/已归档，红点=难以再触发 */
+.ni-nr-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; }
+.ni-nr-dot-green { background: #2AA37B; box-shadow: 0 0 0 3px rgba(42,163,123,.18); }
+.ni-nr-dot-red { background: #D9534F; box-shadow: 0 0 0 3px rgba(217,83,79,.18); }
+.ni-node-row.ni-nst-triggered .ni-nr-chk { background: var(--ni-primary-soft, #FBECEF); border-color: var(--ni-primary, #B8466A); color: var(--ni-primary, #B8466A) !important; }
+.ni-node-row.ni-nst-done .ni-nr-chk { background: var(--ni-primary, #B8466A); border-color: var(--ni-primary, #B8466A); color: #fff !important; }
+.ni-node-row.ni-nst-blocked .ni-nr-title { color: #C0534F; }
+.ni-node-row.ni-nst-blocked .ni-nr-chk { border-color: #E9A6A3; }
+.ni-nr-chk { display: inline-flex; align-items: center; justify-content: center; }
+.ni-nr-chk i { font-size: 10px; }
+
+/* ---- 偏差分析：自动 / 手动更新 ---- */
+.ni-dev-update-box {
+  display: flex; flex-direction: column; gap: 8px;
+  margin: 10px 0 12px; padding: 10px 12px;
+  border: 1px solid var(--ni-primary-alpha-30, rgba(184,70,106,.3));
+  border-radius: var(--ni-radius-m, 12px);
+  background: var(--ni-primary-alpha-05, rgba(184,70,106,.05));
+}
+.ni-dev-update-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.ni-dev-update-label {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-width: 84px; font-size: 12px; font-weight: 600; color: var(--color-text-primary);
+  white-space: nowrap;
+}
+.ni-dev-update-label i { color: var(--ni-primary); font-size: 14px; }
+.ni-dev-update-row .ni-dev-auto-inline {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; color: var(--color-text-secondary);
+}
+.ni-dev-update-row .ni-kb-inp { width: 52px; text-align: center; height: 26px; }
+.ni-dev-update-row .ni-btn-sm { margin-left: auto; padding: 5px 12px; font-size: 12px; }
+.ni-btn.ni-btn-sm { padding: 5px 12px; font-size: 12px; min-height: 0; }
