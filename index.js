@@ -731,6 +731,47 @@ const NI_API_PROFILE_INPUTS = {
     vecUrl: '#ni-vec-url', vecKey: '#ni-vec-key', vecModel: '#ni-vec-model',
 };
 
+// 浏览器空闲时再执行，避免拖慢首次打开
+// 在向量卡片下方展示最近一次注入的原著片段，方便核对召回内容
+function niShowVecRecall(text) {
+    const view = q('#ni-vec-recall-view');
+    const body = q('#ni-vec-recall-body');
+    const raw = String(text || '').trim();
+    if (!view || !body) return;
+    if (!raw) { view.hidden = true; return; }
+    // 按“【…】”小节标题切分；没有标题就按空行切分
+    const parts = raw.split(/\n(?=【[^】]{1,40}】)/).map(s => s.trim()).filter(Boolean);
+    const items = (parts.length > 1 ? parts : raw.split(/\n{2,}/)).filter(s => s.trim());
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    body.innerHTML = items.map((item, i) => {
+        const m = item.match(/^【([^】]{1,40})】\s*([\s\S]*)$/);
+        const title = m ? m[1] : `片段 ${i + 1}`;
+        const content = m ? m[2] : item;
+        return `<div class="ni-vec-recall-item"><div class="ni-vec-recall-title">${esc(title)}</div><div class="ni-vec-recall-text">${esc(content.trim())}</div></div>`;
+    }).join('');
+    const count = q('#ni-vec-recall-count');
+    if (count) count.textContent = `${items.length} 条`;
+    view.hidden = false;
+}
+
+function niDeferIdle(fn, timeout = 2000) {
+    if (typeof window.requestIdleCallback === 'function') return window.requestIdleCallback(() => fn(), { timeout });
+    return setTimeout(fn, 200);
+}
+
+// 抽屉打开时的入场动画（新版酒馆由酒馆自己切换抽屉，这里在点击后再补一次）
+function niPlayAppOpenAnimation() {
+    const appEl = document.getElementById('ni-app');
+    if (!appEl) return;
+    const icon = document.getElementById('ni_drawer_icon');
+    const drawer = document.getElementById('ni_drawer_content');
+    const isOpen = (icon && icon.classList.contains('openIcon')) || (drawer && drawer.classList.contains('openDrawer'));
+    if (!isOpen) return;
+    appEl.classList.remove('ni-app-open');
+    void appEl.offsetWidth;
+    appEl.classList.add('ni-app-open');
+}
+
 function niApiProfiles() {
     const cfg = extension_settings[EXT_NAME] || {};
     return Array.isArray(cfg.apiProfiles) ? cfg.apiProfiles : [];
@@ -3670,6 +3711,7 @@ async function onPromptReady(eventData) {
                 if (recallText.trim()) {
                     const vecContent = `[小说原著相关片段·向量召回]\n${recallText}\n[/小说原著相关片段·向量召回]`;
                     doInject(`${EXT_NAME}_vec`, vecContent, vecPos, vecDepth, vecRole);
+                    niShowVecRecall(recallText);
                 }
             } catch (e) { console.warn('[NI] 向量召回失败:', e); }
         }
@@ -4010,6 +4052,7 @@ jQuery(async () => {
     if (typeof _niNavbarClick === 'function') {
         // 新版酒馆：直接把整个 toggle div 的点击交给酒馆处理
         niToggle.on('click', _niNavbarClick);
+        niToggle.on('click', () => setTimeout(niPlayAppOpenAnimation, 30));
     } else {
         // 旧版酒馆：手动开关
         $('#ni_drawer_content').attr('data-slide-toggle', 'hidden').css('display', 'none');
@@ -4024,8 +4067,7 @@ jQuery(async () => {
                     .removeClass('openIcon').addClass('closedIcon');
                 icon.removeClass('closedIcon').addClass('openIcon');
                 content.removeClass('closedDrawer').addClass('openDrawer').css('display', '');
-                const appEl = document.getElementById('ni-app');
-                if (appEl) { appEl.classList.remove('ni-app-open'); void appEl.offsetWidth; appEl.classList.add('ni-app-open'); }
+                niPlayAppOpenAnimation();
             } else {
                 icon.removeClass('openIcon').addClass('closedIcon');
                 content.removeClass('openDrawer').addClass('closedDrawer').css('display', 'none');
@@ -4317,7 +4359,8 @@ jQuery(async () => {
     // 世界设定：AI全部生成
     $app.on('click', '#ni-world-gen-all', () => niWorldGenAll());
     niBindLoreSourceControls();
-    niRefreshLoreSourcePickers({ reset: true });
+    // 世界书条目读取放在空闲时再做，不阻塞首次打开
+    niDeferIdle(() => niRefreshLoreSourcePickers({ reset: true }));
 
     // 世界设定：分类生成提示词
     $app.on('click', '#ni-world-prompt-btn', () => niTogglePanel('ni-world-pb', 'ni-world-prompt-btn'));
