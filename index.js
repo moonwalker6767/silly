@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Novel Injector - 小说上下文注入插件
  * 功能：上传小说 → 分段清洗压缩 → 提取剧情/角色 → 向量化 → 按阶段开关动态注入酒馆上下文
 */
@@ -151,27 +151,11 @@ import {
     createNovelApiClient,
     createTavernPresetMessageTools,
     DynamicSemaphore,
-    niApplyCleanApiProfile,
     niApplyModelListToControls,
-    niApplyVecApiProfile,
-    niEnsureCleanApiProfiles,
-    niEnsureVecApiProfiles,
     niLoadModelList,
-    niNormalizeCleanApiProfile,
     niNormalizeGlobalPromptSource,
-    niNormalizeVecApiProfile,
-    niSyncActiveCleanApiProfileFromFields,
-    niSyncActiveVecApiProfileFromFields,
-    niTestApiConnection,
     runWithSemaphore,
 } from './lib/api-system.js';
-
-import {
-    niBuildPremadeTemplateJson,
-    niParsePremadeSlicesFile,
-    niParsePremadeVectorsFile,
-    niWritePremadeVectorRowsToDb,
-} from './lib/premade-import.js';
 
 import {
     NI_TRANSBOOK_STAGE_PAGE_SIZE,
@@ -183,6 +167,15 @@ import {
     createGenerationController,
     niBuildWorldInjectionText,
 } from './lib/world-system.js';
+
+import {
+    NI_SOURCE_MODE_EXT,
+    NI_SOURCE_MODE_OPTIONS,
+    niBuildLorebookText,
+    niGetLorebookEntries,
+    niMergeSourceTexts,
+    niRenderLorebookPicker,
+} from './lib/lorebook-system.js';
 
 import {
     CLEAN_PROMPT,
@@ -253,13 +246,9 @@ const DEFAULT_SETTINGS = {
     cleanUrl: 'https://api.openai.com/v1/chat/completions',
     cleanModel: 'gpt-4o',
     cleanStream: false,
-    cleanApiProfiles: [],
-    activeCleanApiProfileId: 'clean_1',
     vecKey: '',
     vecUrl: 'https://api.openai.com/v1',
     vecModel: 'text-embedding-3-large',
-    vecApiProfiles: [],
-    activeVecApiProfileId: 'vec_1',
     // 向量块注入设置
     injDepth: 4,
     vecInjPos: 1,   // 0=主提示后 1=聊天内 2=主提示前
@@ -336,10 +325,14 @@ const DEFAULT_SETTINGS = {
     tbRestoreAfterPluginEnable: false,
     novelLibrary: [],     // 小说快照库 [{name, key, snapshot}]
     // 世界设定注入设置
+    worldSourceMode: 'ext',   // 'ext'=本扩展提取 | 'lore'=角色卡世界书 | 'both'=两者合并
+    worldLoreIds:   [],       // 选中的世界书条目 id
     worldInjPos:   2,   // 默认主提示前
     worldInjDepth: 4,
     worldInjRole:  0,
     // 文风注入设置
+    styleSourceMode: 'ext',   // 同上
+    styleLoreIds:   [],
     styleInjPos:    2,
     styleInjDepth:  4,
     styleInjRole:   0,
@@ -416,12 +409,6 @@ const S = {
     devAutoLastFloor: null,
     devCoveredFloor: 0,     // 当前偏差已顺序总结到第几楼
     devLastRange: null,     // 最近一次偏差分析范围，供重试复用
-    devSameAsCanon: [],     // 与原著相同的分点
-    devUpcomingPoints: [],  // 接下来预计走到的剧情点提示
-    devScores: null,        // 四维贴合度分数
-    devSummary: '',         // 偏差摘要
-    lastRecallDebug: null,  // 最近一次向量召回明细
-    lastInjectionSnapshot: null, // 最近一轮注入诊断快照
 
     // 注入
 };
@@ -600,8 +587,6 @@ function niLoadSettings() {
     }
     niUpgradeLegacyTbDefaultPrompts(saved);
     if (niUpgradeRoleplayPrompt(saved)) saveSettingsDebounced();
-    niEnsureCleanApiProfiles(saved, DEFAULT_SETTINGS);
-    niEnsureVecApiProfiles(saved, DEFAULT_SETTINGS);
 
     // 还原轻量运行状态与当前小说标识；持久化阶段索引由独立 stages 文件加载
     if (saved._stageStates) S.stageStates = saved._stageStates;
@@ -720,14 +705,14 @@ function niLoadSettings() {
 
 function niSaveSettings({ scheduleAutosave = true } = {}) {
     const cfg = extension_settings[EXT_NAME];
-    if (q('#ni-clean-key'))   cfg.cleanKey    = q('#ni-clean-key').value;
-    if (q('#ni-clean-url'))   cfg.cleanUrl    = q('#ni-clean-url').value;
-    if (q('#ni-clean-model')) cfg.cleanModel  = q('#ni-clean-model').value;
+    cfg.cleanKey    = q('#ni-clean-key')?.value || cfg.cleanKey;
+    cfg.cleanUrl    = q('#ni-clean-url')?.value || cfg.cleanUrl;
+    cfg.cleanModel  = q('#ni-clean-model')?.value || cfg.cleanModel;
     cfg.cleanStream = q('#ni-clean-stream')?.checked ?? cfg.cleanStream;
     cfg.cleanAutoResume = q('#ni-clean-auto-resume')?.checked ?? cfg.cleanAutoResume;
-    if (q('#ni-vec-key'))     cfg.vecKey      = q('#ni-vec-key').value;
-    if (q('#ni-vec-url'))     cfg.vecUrl      = q('#ni-vec-url').value;
-    if (q('#ni-vec-model'))   cfg.vecModel    = q('#ni-vec-model').value;
+    cfg.vecKey      = q('#ni-vec-key')?.value || cfg.vecKey;
+    cfg.vecUrl      = q('#ni-vec-url')?.value || cfg.vecUrl;
+    cfg.vecModel    = q('#ni-vec-model')?.value || cfg.vecModel;
     cfg.injDepth    = parseInt(q('#ni-inj-depth')?.value) || DEFAULT_SETTINGS.injDepth;
     cfg.vecInjPos   = parseInt(q('#ni-vec-inj-pos')?.value) ?? DEFAULT_SETTINGS.vecInjPos;
     cfg.vecInjRole  = parseInt(q('#ni-vec-inj-role')?.value) ?? DEFAULT_SETTINGS.vecInjRole;
@@ -817,22 +802,107 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.worldInjPos   = parseInt(q('#ni-world-inj-pos')?.value)   ?? DEFAULT_SETTINGS.worldInjPos;
     cfg.worldInjDepth = parseInt(q('#ni-world-inj-depth')?.value)  ?? DEFAULT_SETTINGS.worldInjDepth;
     cfg.worldInjRole  = parseInt(q('#ni-world-inj-role')?.value)   ?? DEFAULT_SETTINGS.worldInjRole;
+    cfg.worldSourceMode = q('#ni-world-source-mode')?.value || cfg.worldSourceMode || DEFAULT_SETTINGS.worldSourceMode;
 
     // 文风设置
     cfg.styleInjPos   = parseInt(q('#ni-style-inj-pos2')?.value)   ?? DEFAULT_SETTINGS.styleInjPos;
     cfg.styleInjDepth = parseInt(q('#ni-style-inj-depth2')?.value)  ?? DEFAULT_SETTINGS.styleInjDepth;
     cfg.styleInjRole  = parseInt(q('#ni-style-inj-role2')?.value)   ?? DEFAULT_SETTINGS.styleInjRole;
+    cfg.styleSourceMode = q('#ni-style-source-mode')?.value || cfg.styleSourceMode || DEFAULT_SETTINGS.styleSourceMode;
     cfg.styleSampleLen= parseInt(q('#ni-style-sample-len')?.value) || DEFAULT_SETTINGS.styleSampleLen;
     cfg.styleChunkIdx = parseInt(q('#ni-style-chunk-sel')?.value)  || 0;
     cfg.styleMode     = q('#ni-style-mode')?.value                 ?? DEFAULT_SETTINGS.styleMode;
     cfg.autoSaveEnabled = q('#ni-autosave-chk')?.checked ?? (cfg.autoSaveEnabled ?? DEFAULT_SETTINGS.autoSaveEnabled);
 
-    niSyncActiveCleanApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    niSyncActiveVecApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    niRenderApiProfileBars();
-    niSyncTopbarStatus();
     saveSettingsDebounced();
     if (scheduleAutosave) niAutosave?.schedule();
+}
+
+// ============================================================
+// 世界书来源（本扩展 / 角色卡世界书）
+// ============================================================
+let _niLoreEntriesCache = null;
+
+function niLoreEntries({ refresh = false } = {}) {
+    if (refresh || !_niLoreEntriesCache) {
+        _niLoreEntriesCache = niGetLorebookEntries(getContext);
+    }
+    return _niLoreEntriesCache;
+}
+
+function niBindSourceModeSelect(selectId, onChange) {
+    const select = q(selectId);
+    if (!select || select.dataset.bound) return;
+    select.dataset.bound = '1';
+    select.innerHTML = NI_SOURCE_MODE_OPTIONS.map(opt => `<option value="${opt.value}">${opt.label}</option>`).join('');
+    select.addEventListener('change', () => onChange(select.value));
+}
+
+function niSyncSourceModeUi(mode, pickerId, hintId) {
+    const picker = q(pickerId);
+    if (picker) picker.hidden = mode === NI_SOURCE_MODE_EXT;
+    const hint = q(hintId);
+    if (hint) {
+        hint.textContent = mode === NI_SOURCE_MODE_EXT
+            ? '使用本扩展从原著中提取的结果。'
+            : mode === 'lore'
+                ? '只注入下方勾选的世界书条目。'
+                : '本扩展提取结果与勾选的世界书条目一起注入。';
+    }
+}
+
+function niRefreshLoreSourcePickers({ refresh = false } = {}) {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const entries = niLoreEntries({ refresh });
+    const worldPicker = q('#ni-world-lore-picker');
+    if (worldPicker) {
+        niRenderLorebookPicker(worldPicker, entries, cfg.worldLoreIds || [], ids => {
+            cfg.worldLoreIds = ids;
+            saveSettingsDebounced();
+        });
+    }
+    const stylePicker = q('#ni-style-lore-picker');
+    if (stylePicker) {
+        niRenderLorebookPicker(stylePicker, entries, cfg.styleLoreIds || [], ids => {
+            cfg.styleLoreIds = ids;
+            saveSettingsDebounced();
+        });
+    }
+    niSyncSourceModeUi(cfg.worldSourceMode, '#ni-world-lore-picker', '#ni-world-source-hint');
+    niSyncSourceModeUi(cfg.styleSourceMode, '#ni-style-lore-picker', '#ni-style-source-hint');
+}
+
+function niBindLoreSourceControls() {
+    const cfg = () => extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+    niBindSourceModeSelect('#ni-world-source-mode', mode => {
+        cfg().worldSourceMode = mode;
+        niSyncSourceModeUi(mode, '#ni-world-lore-picker', '#ni-world-source-hint');
+        niRefreshLoreSourcePickers({ refresh: mode !== NI_SOURCE_MODE_EXT });
+        saveSettingsDebounced();
+    });
+    niBindSourceModeSelect('#ni-style-source-mode', mode => {
+        cfg().styleSourceMode = mode;
+        niSyncSourceModeUi(mode, '#ni-style-lore-picker', '#ni-style-source-hint');
+        niRefreshLoreSourcePickers({ refresh: mode !== NI_SOURCE_MODE_EXT });
+        saveSettingsDebounced();
+    });
+    ['#ni-world-lore-refresh', '#ni-style-lore-refresh'].forEach(id => {
+        const btn = q(id);
+        if (btn && !btn.dataset.bound) {
+            btn.dataset.bound = '1';
+            btn.addEventListener('click', () => niRefreshLoreSourcePickers({ refresh: true }));
+        }
+    });
+}
+
+function niBuildWorldLoreText() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    return niBuildLorebookText(niLoreEntries(), cfg.worldLoreIds || [], { header: '角色卡世界书·世界设定' });
+}
+
+function niBuildStyleLoreText() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    return niBuildLorebookText(niLoreEntries(), cfg.styleLoreIds || [], { header: '文风执行指南' });
 }
 
 async function niSaveStageRuntimeSettings({ saveMapping = false } = {}) {
@@ -1043,10 +1113,13 @@ function syncSettingsToUI() {
     sv('#ni-world-inj-pos',  cfg.worldInjPos   ?? DEFAULT_SETTINGS.worldInjPos);
     sv('#ni-world-inj-depth',cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth);
     sv('#ni-world-inj-role', cfg.worldInjRole  ?? DEFAULT_SETTINGS.worldInjRole);
+    sv('#ni-world-source-mode', cfg.worldSourceMode ?? DEFAULT_SETTINGS.worldSourceMode);
+    niRefreshLoreSourcePickers();
     // 文风设置
     sv('#ni-style-inj-pos2',  cfg.styleInjPos   ?? DEFAULT_SETTINGS.styleInjPos);
     sv('#ni-style-inj-depth2',cfg.styleInjDepth ?? DEFAULT_SETTINGS.styleInjDepth);
     sv('#ni-style-inj-role2', cfg.styleInjRole  ?? DEFAULT_SETTINGS.styleInjRole);
+    sv('#ni-style-source-mode', cfg.styleSourceMode ?? DEFAULT_SETTINGS.styleSourceMode);
     sv('#ni-style-sample-len',cfg.styleSampleLen ?? DEFAULT_SETTINGS.styleSampleLen);
     sv('#ni-style-mode',      cfg.styleMode      ?? DEFAULT_SETTINGS.styleMode);
     const stylePtEl = q('#ni-style-pt-content');
@@ -1090,8 +1163,6 @@ function syncSettingsToUI() {
         _tbChk.checked = !!cfg.transBookMode;
         _tbStateTxt.textContent = _tbChk.checked ? '开' : '关';
     }
-    niRenderApiProfileBars();
-    niSyncTopbarStatus();
 }
 
 // ============================================================
@@ -3109,7 +3180,6 @@ const niVectorRecallService = createVectorRecallService({
     isVectorRowCompatible,
     embeddingClient: { niRequestEmbeddings, embedText },
     onVectorQueryCompared: niHandleVectorQueryCompared,
-    onRecallResult: debug => { S.lastRecallDebug = debug; },
 });
 const { recallRelevantWeighted, recallRelevant } = niVectorRecallService;
 niInvalidateVectorRecallCache = niVectorRecallService.invalidateCache;
@@ -3150,10 +3220,8 @@ const {
     niMaybeMigrateLegacyDeviationToChat,
     niSaveDeviationGuideNow,
     niQueueDeviationGuideSave,
-    niRenderDeviationScoresUI,
-    niToggleDeviationFactLock,
-    niToggleDeviationFactEnabled,
     niSyncDeviationResultUI,
+    niTogglePreservedEditor,
     niDevButtonLabel,
     niDevAutoEvery,
     niDevRecentMessageLimit,
@@ -3313,484 +3381,6 @@ function niBuildCurrentStageNodeRecallQuery(scope, curTbNode) {
     return niBuildStageNodeVectorQuery(nodes, { maxNodes: 8, maxTextLength: 2600 });
 }
 
-
-// ============================================================
-// 多套 API 配置切换、预制切片/向量导入、顶部状态栏与注入诊断
-// ============================================================
-function niRenderApiProfileBars() {
-    const cfg = extension_settings[EXT_NAME] || {};
-    const cleanList = niEnsureCleanApiProfiles(cfg, DEFAULT_SETTINGS);
-    const vecList = niEnsureVecApiProfiles(cfg, DEFAULT_SETTINGS);
-
-    const cleanWrap = q('#ni-clean-profile-pills');
-    if (cleanWrap) {
-        cleanWrap.innerHTML = cleanList.map(p => {
-            const active = p.id === cfg.activeCleanApiProfileId;
-            const configured = !!(String(p.key || '').trim() && String(p.url || '').trim());
-            const tip = `${p.name} · 模型：${p.model || '未填'}${configured ? '' : '（未填 Key）'}`;
-            return `<button type="button" class="ni-api-pill ni-clean-prof-pill${active ? ' on' : ''}" data-prof-id="${niEscAttr(p.id)}" title="${niEscAttr(tip)}">
-              <span class="ni-api-pill-dot${configured ? '' : ' empty'}"></span>
-              <span>${niEscHtml(p.name)}</span>
-            </button>`;
-        }).join('');
-    }
-    const cleanDel = q('#ni-clean-prof-del');
-    if (cleanDel) cleanDel.disabled = cleanList.length <= 1;
-
-    const vecWrap = q('#ni-vec-profile-pills');
-    if (vecWrap) {
-        vecWrap.innerHTML = vecList.map(p => {
-            const active = p.id === cfg.activeVecApiProfileId;
-            const configured = !!(String(p.key || '').trim() && String(p.url || '').trim());
-            const tip = `${p.name} · 模型：${p.model || '未填'}${configured ? '' : '（未填 Key）'}`;
-            return `<button type="button" class="ni-api-pill ni-vec-prof-pill${active ? ' on' : ''}" data-prof-id="${niEscAttr(p.id)}" title="${niEscAttr(tip)}">
-              <span class="ni-api-pill-dot${configured ? '' : ' empty'}"></span>
-              <span>${niEscHtml(p.name)}</span>
-            </button>`;
-        }).join('');
-    }
-    const vecDel = q('#ni-vec-prof-del');
-    if (vecDel) vecDel.disabled = vecList.length <= 1;
-}
-
-function niSwitchCleanApiProfile(profileId) {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    niSyncActiveCleanApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    const target = niApplyCleanApiProfile(cfg, profileId, DEFAULT_SETTINGS);
-    if (!target) return;
-    // 确保模型下拉回到文本输入态，避免残留旧模型列表
-    const sel = q('#ni-clean-model-select');
-    const inp = q('#ni-clean-model');
-    if (sel && inp) { sel.style.display = 'none'; inp.style.display = ''; }
-    const msgEl = q('#ni-clean-test-msg');
-    if (msgEl) msgEl.style.display = 'none';
-    syncSettingsToUI();
-    saveSettingsDebounced();
-    globalThis.toastr?.info(`已切换清洗 API：${target.name}（${target.model || '未设模型'}）`);
-}
-
-function niSwitchVecApiProfile(profileId) {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    niSyncActiveVecApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    const target = niApplyVecApiProfile(cfg, profileId, DEFAULT_SETTINGS);
-    if (!target) return;
-    const sel = q('#ni-vec-model-select');
-    const inp = q('#ni-vec-model');
-    if (sel && inp) { sel.style.display = 'none'; inp.style.display = ''; }
-    const msgEl = q('#ni-vec-test-msg');
-    if (msgEl) msgEl.style.display = 'none';
-    syncSettingsToUI();
-    saveSettingsDebounced();
-    niRefreshCurrentVectorSourceHint().catch(e => console.warn('[NI] 刷新向量来源提示失败:', e));
-    globalThis.toastr?.info(`已切换向量 API：${target.name}（${target.model || '未设模型'}）`);
-}
-
-function niAddCleanApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureCleanApiProfiles(cfg, DEFAULT_SETTINGS);
-    const name = prompt('请输入新 API 配置名称：', `API ${list.length + 1}`);
-    if (!name || !name.trim()) return;
-    niSyncActiveCleanApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    const id = `clean_${Date.now().toString(36)}`;
-    list.push(niNormalizeCleanApiProfile({
-        id,
-        name: name.trim(),
-        url: DEFAULT_SETTINGS.cleanUrl,
-        key: '',
-        model: DEFAULT_SETTINGS.cleanModel,
-        stream: false,
-    }, DEFAULT_SETTINGS, list.length));
-    niSwitchCleanApiProfile(id);
-}
-
-function niRenameCleanApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureCleanApiProfiles(cfg, DEFAULT_SETTINGS);
-    const cur = list.find(p => p.id === cfg.activeCleanApiProfileId);
-    if (!cur) return;
-    const name = prompt('重命名当前 API 配置：', cur.name);
-    if (!name || !name.trim()) return;
-    cur.name = name.trim();
-    niRenderApiProfileBars();
-    niSyncTopbarStatus();
-    saveSettingsDebounced();
-}
-
-function niDeleteCleanApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureCleanApiProfiles(cfg, DEFAULT_SETTINGS);
-    if (list.length <= 1) { alert('至少需保留 1 套 API 配置。'); return; }
-    const cur = list.find(p => p.id === cfg.activeCleanApiProfileId);
-    if (!cur || !confirm(`确定删除 API 配置「${cur.name}」吗？`)) return;
-    cfg.cleanApiProfiles = list.filter(p => p.id !== cur.id);
-    niSwitchCleanApiProfile(cfg.cleanApiProfiles[0].id);
-}
-
-function niAddVecApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureVecApiProfiles(cfg, DEFAULT_SETTINGS);
-    const name = prompt('请输入新向量 API 配置名称：', `向量 ${list.length + 1}`);
-    if (!name || !name.trim()) return;
-    niSyncActiveVecApiProfileFromFields(cfg, DEFAULT_SETTINGS);
-    const id = `vec_${Date.now().toString(36)}`;
-    list.push(niNormalizeVecApiProfile({
-        id,
-        name: name.trim(),
-        url: DEFAULT_SETTINGS.vecUrl,
-        key: '',
-        model: DEFAULT_SETTINGS.vecModel,
-    }, DEFAULT_SETTINGS, list.length));
-    niSwitchVecApiProfile(id);
-}
-
-function niRenameVecApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureVecApiProfiles(cfg, DEFAULT_SETTINGS);
-    const cur = list.find(p => p.id === cfg.activeVecApiProfileId);
-    if (!cur) return;
-    const name = prompt('重命名当前向量 API 配置：', cur.name);
-    if (!name || !name.trim()) return;
-    cur.name = name.trim();
-    niRenderApiProfileBars();
-    saveSettingsDebounced();
-}
-
-function niDeleteVecApiProfile() {
-    const cfg = extension_settings[EXT_NAME];
-    if (!cfg) return;
-    const list = niEnsureVecApiProfiles(cfg, DEFAULT_SETTINGS);
-    if (list.length <= 1) { alert('至少需保留 1 套向量 API 配置。'); return; }
-    const cur = list.find(p => p.id === cfg.activeVecApiProfileId);
-    if (!cur || !confirm(`确定删除向量 API 配置「${cur.name}」吗？`)) return;
-    cfg.vecApiProfiles = list.filter(p => p.id !== cur.id);
-    niSwitchVecApiProfile(cfg.vecApiProfiles[0].id);
-}
-
-async function niRunApiConnectionTest(kind) {
-    const isVec = kind === 'vec';
-    const url = q(isVec ? '#ni-vec-url' : '#ni-clean-url')?.value?.trim() || '';
-    const key = q(isVec ? '#ni-vec-key' : '#ni-clean-key')?.value?.trim() || '';
-    const btn = q(isVec ? '#ni-vec-prof-test' : '#ni-clean-prof-test');
-    const msgEl = q(isVec ? '#ni-vec-test-msg' : '#ni-clean-test-msg');
-    if (btn) btn.disabled = true;
-    if (msgEl) {
-        msgEl.style.display = 'block';
-        msgEl.className = 'ni-api-test-msg';
-        msgEl.textContent = '正在测试连接…';
-    }
-    try {
-        const res = await niTestApiConnection({ url, key });
-        if (msgEl) {
-            msgEl.className = `ni-api-test-msg ${res.ok ? 'ok' : 'err'}`;
-            msgEl.textContent = res.ok
-                ? `连接正常 · 延迟 ${res.latencyMs}ms · 检测到 ${res.modelCount} 个模型`
-                : `连接失败：${res.error}（若遇跨域 CORS 拦截，请直接填模型名使用，清洗请求走酒馆后端转发不受影响）`;
-        }
-    } finally {
-        if (btn) btn.disabled = false;
-    }
-}
-
-function niShowPremadeStatus(msg, ok = true) {
-    const el = q('#ni-premade-status');
-    if (!el) return;
-    el.style.display = 'flex';
-    el.className = `ni-import-result ${ok ? 'ni-import-ok' : 'ni-import-err'}`;
-    el.innerHTML = `<i class="ti ti-${ok ? 'circle-check' : 'alert-circle'}"></i><span>${niEscHtml(msg)}</span>`;
-}
-
-async function niHandleImportPremadeSlices(file) {
-    if (!file) return;
-    try {
-        niShowPremadeStatus(`正在解析情节切片「${file.name}」…`, true);
-        const parsed = await niParsePremadeSlicesFile(file);
-        if (!confirm(`识别到「${parsed.name}」：共 ${parsed.chunks.length} 段切片、${parsed.plots.main.length + parsed.plots.sub.length + parsed.plots.pivot.length} 个剧情节点、${parsed.stageMapN} 个阶段${parsed.vectors.length ? `、${parsed.vectors.length} 条预计算向量` : ''}。\n\n确认载入到当前工作区？（当前未保存工作区将被覆盖）`)) {
-            return;
-        }
-        niResetNovelWorkspace();
-        const newKey = `ni_pre_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-        S.novelKey = newKey;
-        S.heavyFileKey = `ni_pre_${newKey}`;
-        S.chunks = parsed.chunks;
-        S.chunkResults = parsed.chunkResults;
-        S.chunkStatus = parsed.chunks.map(() => 'done');
-        S.chunkMeta = parsed.chunks.map(() => null);
-        S.rawText = parsed.chunks.join('\n\n');
-        S.rawFileSize = S.rawText.length * 2;
-        S.fileLoaded = true;
-        S.cleanDone = true;
-        S.plots = parsed.plots;
-        S.characters = parsed.characters;
-        S.stageTitles = parsed.stageTitles;
-        S.stageSummaries = parsed.stageSummaries;
-        S.stageMap = parsed.stageMap;
-        S.stageMapN = parsed.stageMapN;
-        S.chunkStageMap = parsed.chunkStageMap;
-        S.stageStates = {};
-        for (let si = 1; si <= S.stageMapN; si++) S.stageStates[si] = (si === 1);
-
-        let vecMsg = '';
-        if (parsed.vectors.length) {
-            const written = await niWritePremadeVectorRowsToDb({
-                dbOpen,
-                getDb: () => S.db,
-                dbStore: DB_STORE,
-                novelKey: S.novelKey,
-                rows: parsed.vectors,
-                mode: 'replace',
-                fallbackFingerprint: getVectorFingerprint(),
-            });
-            Object.entries(written.stageCounts).forEach(([si, cnt]) => {
-                S.stageVecExpected[Number(si)] = cnt;
-                S.stageVecDone[Number(si)] = true;
-            });
-            S.vecDone = Object.values(S.stageVecDone).some(Boolean);
-            await niReconcileVecStateFromDb();
-            vecMsg = `，已同步写入 ${written.writtenCount} 条向量`;
-        }
-
-        try {
-            await Promise.all([
-                niServerSaveHeavy(S.novelKey, S.heavyFileKey),
-                niServerSaveStages(S.novelKey, S.heavyFileKey),
-            ]);
-        } catch (e) {
-            console.warn('[NI] 导入预制切片写入服务端失败:', e);
-        }
-
-        q('#ni-uz')?.classList.add('loaded');
-        q('#ni-u-label') && (q('#ni-u-label').textContent = parsed.name);
-        q('#ni-u-hint') && (q('#ni-u-hint').textContent = `预制切片 · 共 ${S.chunks.length} 段 · ${S.stageMapN} 阶段`);
-        q('#ni-u-ok') && (q('#ni-u-ok').style.display = 'flex');
-        q('#ni-u-fname') && (q('#ni-u-fname').textContent = `${parsed.name}（已载入）`);
-        q('#ni-chunk-info') && (q('#ni-chunk-info').style.display = 'block');
-        q('#ni-st-chunks') && (q('#ni-st-chunks').textContent = S.chunks.length);
-        q('#ni-st-size') && (q('#ni-st-size').textContent = `${Math.max(1, Math.round(S.rawFileSize / 1024))} KB`);
-
-        renderChunkList();
-        renderPlots({ force: true });
-        renderCharacters({ force: true });
-        buildStages({ force: true });
-        niStylePopulateChunkSel();
-        niSyncCleanButtonState();
-        niSaveSettings();
-        niShowPremadeStatus(`已载入「${parsed.name}」：${S.chunks.length} 段切片、${S.stageMapN} 阶段${vecMsg}`, true);
-        globalThis.toastr?.success(`已导入预制切片「${parsed.name}」`);
-    } catch (e) {
-        console.error('[NI] 导入预制切片失败:', e);
-        niShowPremadeStatus(`导入切片失败：${e.message || e}`, false);
-    }
-}
-
-async function niHandleImportPremadeVectors(file) {
-    if (!file) return;
-    try {
-        niShowPremadeStatus(`正在解析向量文件「${file.name}」…`, true);
-        const parsed = await niParsePremadeVectorsFile(file);
-        const mode = q('#ni-premade-vec-mode')?.value || 'replace';
-        const stageList = Object.keys(parsed.stageCounts).map(Number).sort((a, b) => a - b);
-
-        if (mode === 'new' || !S.novelKey) {
-            niResetNovelWorkspace();
-            const newKey = `ni_vec_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
-            S.novelKey = newKey;
-            S.heavyFileKey = `ni_vec_${newKey}`;
-            S.chunks = parsed.rows.map(r => r.text);
-            S.chunkResults = parsed.rows.map(r => r.text);
-            S.chunkStatus = parsed.rows.map(() => 'done');
-            S.chunkMeta = parsed.rows.map(() => null);
-            S.fileLoaded = true;
-            S.cleanDone = true;
-            S.stageMapN = Math.max(...stageList, 1);
-            S.stageStates = {};
-            S.stageTitles = {};
-            S.plots = { main: [], sub: [], pivot: [] };
-            S.stageMap = {};
-            S.chunkStageMap = {};
-            parsed.rows.forEach((row, idx) => {
-                (S.chunkStageMap[idx] ||= new Set()).add(row.stageIdx);
-                S.plots.main.push({
-                    _nodeId: `main:${idx}:0:${niHashShort(row.text.slice(0, 50))}`,
-                    type: 'main',
-                    title: `向量片段 ${idx + 1}`,
-                    body: row.text.slice(0, 200),
-                    sub_notes: [],
-                    branch_links: [],
-                    time: '',
-                    location: '',
-                    stageIdx: row.stageIdx,
-                    stageLabel: `第 ${row.stageIdx} 阶段`,
-                    _chunkIdx: idx,
-                    _chunkOrder: 0,
-                });
-                S.stageMap[idx] = row.stageIdx;
-            });
-            for (let si = 1; si <= S.stageMapN; si++) {
-                S.stageTitles[si] = `阶段 ${si}`;
-                S.stageStates[si] = (si === 1);
-            }
-            q('#ni-u-label') && (q('#ni-u-label').textContent = parsed.name);
-        } else {
-            const maxStage = Math.max(S.stageMapN || 0, ...stageList);
-            if (maxStage > (S.stageMapN || 0)) {
-                S.stageMapN = maxStage;
-                for (let si = 1; si <= S.stageMapN; si++) {
-                    if (!S.stageTitles[si]) S.stageTitles[si] = `阶段 ${si}`;
-                    if (S.stageStates[si] === undefined) S.stageStates[si] = (si === 1);
-                }
-            }
-        }
-
-        const writeMode = mode === 'append' ? 'append' : 'replace';
-        const written = await niWritePremadeVectorRowsToDb({
-            dbOpen,
-            getDb: () => S.db,
-            dbStore: DB_STORE,
-            novelKey: S.novelKey,
-            rows: parsed.rows,
-            mode: writeMode,
-            fallbackFingerprint: getVectorFingerprint(),
-        });
-        Object.entries(written.stageCounts).forEach(([si, cnt]) => {
-            S.stageVecExpected[Number(si)] = cnt;
-            S.stageVecDone[Number(si)] = true;
-        });
-        S.vecDone = Object.values(S.stageVecDone).some(Boolean);
-        await niReconcileVecStateFromDb();
-        try {
-            await Promise.all([
-                niServerSaveHeavy(S.novelKey, S.heavyFileKey),
-                niServerSaveStages(S.novelKey, S.heavyFileKey),
-            ]);
-        } catch (e) {
-            console.warn('[NI] 导入向量后保存工作区失败:', e);
-        }
-        renderChunkList();
-        renderPlots();
-        buildStages({ force: true });
-        niSaveSettings();
-        niShowPremadeStatus(`已写入 ${written.writtenCount} 条向量（${parsed.dims} 维，覆盖阶段 ${stageList.join('、')}）`, true);
-        globalThis.toastr?.success(`向量导入成功：${written.writtenCount} 块（${parsed.dims} 维）`);
-    } catch (e) {
-        console.error('[NI] 导入预计算向量失败:', e);
-        niShowPremadeStatus(`导入向量失败：${e.message || e}`, false);
-    }
-}
-
-function niDownloadPremadeTemplate() {
-    const content = niBuildPremadeTemplateJson();
-    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'novel-injector-premade-template.json';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function niReverseUserSubstitutionForRecall(text) {
-    if (typeof text !== 'string' || !text) return text;
-    const cfg = niGetUserSubConfig();
-    if (!cfg?.userSubEnabled) return text;
-    const primaryName = niGetSelectedUserSubCharName();
-    const outputName = niGetUserSubOutputName();
-    if (!primaryName || !outputName || outputName === '<user>' || outputName === primaryName) return text;
-    const re = new RegExp(niEscapeRegExp(outputName), 'g');
-    return niReplaceOutsideAngleTags(text, re, primaryName);
-}
-
-function niSyncTopbarStatus() {
-    const cfg = extension_settings[EXT_NAME] || {};
-    const enabled = cfg.pluginEnabled !== false;
-    const dot = q('#ni-top-dot');
-    const novelEl = q('#ni-top-novel');
-    const stageEl = q('#ni-top-stages');
-    const apiEl = q('#ni-top-api');
-    const tbEl = q('#ni-top-tb');
-    const powerBtn = q('#ni-top-power-btn');
-    const powerTxt = q('#ni-top-power-txt');
-
-    dot?.classList.toggle('off', !enabled);
-    powerBtn?.classList.toggle('on', enabled);
-    if (powerTxt) powerTxt.textContent = enabled ? '开' : '关';
-
-    if (novelEl) {
-        const lib = Array.isArray(cfg.novelLibrary) ? cfg.novelLibrary : [];
-        const activeSnap = lib.find(s => s?.data?._novelKey === S.novelKey);
-        const labelTxt = q('#ni-u-label')?.textContent || '';
-        const name = activeSnap?.name || (labelTxt && labelTxt !== NI_UPLOAD_LABEL ? labelTxt : '未加载小说');
-        novelEl.textContent = S.novelKey || S.fileLoaded ? name : '未加载小说';
-        novelEl.title = novelEl.textContent;
-    }
-    if (stageEl) {
-        const total = S.stageMapN || 0;
-        const on = Object.keys(S.stageStates || {}).filter(k => Number(k) <= total && S.stageStates[k]).length;
-        stageEl.textContent = total > 0 ? `阶段 ${on}/${total}` : '未分阶段';
-    }
-    if (apiEl) {
-        const profiles = niEnsureCleanApiProfiles(cfg, DEFAULT_SETTINGS);
-        const cur = profiles.find(p => p.id === cfg.activeCleanApiProfileId) || profiles[0];
-        apiEl.textContent = cur ? cur.name : 'API';
-        apiEl.title = cur ? `当前清洗 API：${cur.name}（${cur.model || '未设模型'}）· 点击切换` : '点击配置 API';
-    }
-    if (tbEl) {
-        tbEl.style.display = cfg.transBookMode ? '' : 'none';
-        tbEl.textContent = S.tbPaused ? '穿书·暂停' : '穿书';
-    }
-}
-
-function niOpenInspectModal() {
-    const modal = q('#ni-inspect-modal');
-    const body = q('#ni-inspect-body');
-    if (!modal || !body) return;
-    const snap = S.lastInjectionSnapshot;
-    if (!snap) {
-        body.innerHTML = '<div class="ni-empty">尚未触发发送，发送一条消息后可查看本轮实际注入与向量召回明细。</div>';
-        modal.style.display = 'flex';
-        return;
-    }
-    const recall = snap.recallDebug;
-    const recallHtml = recall?.items?.length
-        ? `<details class="ni-inspect-sec" open>
-            <summary>向量召回命中（${recall.items.length} 条 · 阈值 ${recall.thresh} / 前情 ${Number(recall.historyThresh || 0).toFixed(2)}）</summary>
-            ${recall.items.map((it, i) => `<div class="ni-inspect-hit">
-              <div class="ni-inspect-hit-meta">
-                <span>#${i + 1} ${it.pool === 'history' ? '原著前情' : '当前阶段'}</span>
-                <span>第 ${it.stageIdx} 阶段·块 ${it.chunkIdx}</span>
-                <span>语义 ${it.semanticScore}</span>
-                ${it.keywordBonus ? `<span>实体加成 +${it.keywordBonus}</span>` : ''}
-                <span>总分 ${it.score}</span>
-              </div>
-              <div>${niEscHtml(it.preview)}${it.preview.length >= 180 ? '…' : ''}</div>
-            </div>`).join('')}
-          </details>`
-        : '<div class="ni-inspect-sec">本轮未命中向量片段（未启用向量阶段或低于阈值）。</div>';
-
-    const sectionsHtml = (snap.sections || []).map(sec => `<details class="ni-inspect-sec">
-        <summary>${niEscHtml(sec.label)}（约 ${sec.tokens} Token · ${sec.posLabel} · 深度 ${sec.depth}）</summary>
-        <pre>${niEscHtml(sec.content)}</pre>
-      </details>`).join('');
-
-    body.innerHTML = `
-      <div class="ni-inspect-summary">
-        <div class="ni-inspect-stat"><span>本轮总估算</span><strong>~${snap.totalTokens.toLocaleString()} Token</strong></div>
-        <div class="ni-inspect-stat"><span>向量命中</span><strong>${recall?.items?.length || 0} 段</strong></div>
-        <div class="ni-inspect-stat"><span>注入区块</span><strong>${snap.sections.length} 个</strong></div>
-      </div>
-      ${recallHtml}
-      ${sectionsHtml}`;
-    modal.style.display = 'flex';
-}
-
 async function onPromptReady(eventData) {
     if (eventData?.dryRun) return;
     // 插件总开关
@@ -3806,31 +3396,10 @@ async function onPromptReady(eventData) {
         console.warn('[NI] 无法导入 setExtensionPrompt:', e);
     }
 
-    const injectedSections = [];
-    const posLabels = { 0: '主提示后', 1: '聊天内', 2: '主提示前' };
-    const sectionLabels = {
-        [`${EXT_NAME}_user_sub`]: '用户代入身份',
-        [`${EXT_NAME}_user_role_boundary`]: '用户角色边界',
-        [`${EXT_NAME}_vec`]: '向量召回片段',
-        [`${EXT_NAME}_plot`]: '阶段剧情直注',
-        [`${EXT_NAME}_char`]: '角色人设',
-        [`${EXT_NAME}_world`]: '世界设定',
-        [`${EXT_NAME}_dev`]: '情节偏差约束',
-        [`${EXT_NAME}_style`]: '文风执行指南',
-    };
-
     // 辅助：执行注入，失败则降级到追加 system 消息
     function doInject(key, content, pos, depth, role, opts = {}) {
         if (opts.applyUserSub !== false) content = niApplyUserSubstitution(content);
         if (!content.trim()) return;
-        injectedSections.push({
-            key,
-            label: sectionLabels[key] || key,
-            posLabel: posLabels[Number(pos)] || String(pos),
-            depth: Number(depth) || 0,
-            tokens: Math.ceil(content.length / 1.5),
-            content,
-        });
         if (eventData?.chat && Array.isArray(eventData.chat)) {
             niInsertIntoEventChat(eventData.chat, content, pos, depth, role);
         } else if (setExtensionPrompt) {
@@ -3885,17 +3454,14 @@ async function onPromptReady(eventData) {
             : null;
         const nodeContext = niBuildCurrentStageNodeRecallQuery(vectorRecallScope, curTbNode);
 
-        // 按用户设置取消息条数；代入角色反向映射回原著人名以提升命中率
+        // 按用户设置取消息条数；各条消息单独提取后加权召回
         const msgTag    = (extension_settings[EXT_NAME]?.vecMsgTag || '').trim();
         const msgCount  = extension_settings[EXT_NAME]?.vecMsgCount ?? DEFAULT_SETTINGS.vecMsgCount;
-        const recentMsgs = niSelectRecentVectorMessageTexts(chat, msgCount, msgTag)
-            .map(niReverseUserSubstitutionForRecall);
+        const recentMsgs = niSelectRecentVectorMessageTexts(chat, msgCount, msgTag);
 
-        // 平衡动态对话与静态节点权重（穿书 0.8，普通 0.45）
-        const weightedQueries = niBuildWeightedVectorQueries(recentMsgs, {
-            nodeContext,
-            nodeWeight: curTbNode ? 0.8 : 0.45,
-        });
+        // 构造加权 queries：最新条权重1.0，每往前一条×0.5
+        // nodeContext 拼入最新一条
+        const weightedQueries = niBuildWeightedVectorQueries(recentMsgs, { nodeContext });
         const keywordTerms = niBuildVectorRecallKeywordTerms(
             weightedQueries.map(query => query.text),
             niGetCurrentStageRecallNodes(vectorRecallScope),
@@ -3999,7 +3565,12 @@ async function onPromptReady(eventData) {
     const worldPos   = cfg.worldInjPos   ?? DEFAULT_SETTINGS.worldInjPos;
     const worldDepth = cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth;
     const worldRole  = cfg.worldInjRole  ?? DEFAULT_SETTINGS.worldInjRole;
-    const worldContent = niBuildWorldInjectionText(niGetWorldCategories());
+    const worldExtContent = niBuildWorldInjectionText(niGetWorldCategories());
+    const worldContent = niMergeSourceTexts({
+        extText: worldExtContent,
+        loreText: niBuildWorldLoreText(),
+        mode: cfg.worldSourceMode,
+    });
     if (worldContent) {
         doInject(`${EXT_NAME}_world`, worldContent, worldPos, worldDepth, worldRole);
     }
@@ -4011,25 +3582,23 @@ async function onPromptReady(eventData) {
         const devPos   = cfg.devInjPos   ?? DEFAULT_SETTINGS.devInjPos;
         const devDepth = cfg.devInjDepth ?? DEFAULT_SETTINGS.devInjDepth;
         const devRole  = cfg.devInjRole  ?? DEFAULT_SETTINGS.devInjRole;
-        const devArbitration = '【冲突仲裁规则】以下为当前聊天已确立的分支现实（含与原著不同、与原著相同要点及后续剧情点提示）。当下方内容与原著向量片段、剧情节点或角色初始人设冲突时，无条件以本区块为准，严禁强行拉回原著。';
-        doInject(`${EXT_NAME}_dev`, `[当前剧情偏差约束]\n${devArbitration}\n\n${deviationGuide}\n[/当前剧情偏差约束]`, devPos, devDepth, devRole);
+        doInject(`${EXT_NAME}_dev`, `[当前剧情偏差约束]\n${deviationGuide}\n[/当前剧情偏差约束]`, devPos, devDepth, devRole);
     }
 
     // ── 文风注入 ──
-    const styleGuide   = (q('#ni-style-result')?.value || S.styleGuide || '').trim();
+    const styleExtGuide = (q('#ni-style-result')?.value || S.styleGuide || '').trim();
+    const styleGuide = niMergeSourceTexts({
+        extText: styleExtGuide ? `[文风执行指南]\n${styleExtGuide}\n[/文风执行指南]` : '',
+        loreText: niBuildStyleLoreText(),
+        mode: cfg.styleSourceMode,
+    });
     if (styleGuide) {
         const stylePos   = cfg.styleInjPos   ?? DEFAULT_SETTINGS.styleInjPos;
         const styleDepth = cfg.styleInjDepth ?? DEFAULT_SETTINGS.styleInjDepth;
         const styleRole  = cfg.styleInjRole  ?? DEFAULT_SETTINGS.styleInjRole;
-        doInject(`${EXT_NAME}_style`, `[文风执行指南]\n${styleGuide}\n[/文风执行指南]`, stylePos, styleDepth, styleRole);
+        doInject(`${EXT_NAME}_style`, styleGuide, stylePos, styleDepth, styleRole);
     }
 
-    S.lastInjectionSnapshot = {
-        timestamp: Date.now(),
-        totalTokens: injectedSections.reduce((sum, s) => sum + s.tokens, 0),
-        sections: injectedSections,
-        recallDebug: S.lastRecallDebug || null,
-    };
 }
 
 // 拉取模型列表
@@ -4111,7 +3680,6 @@ function niSyncPluginToggleUI() {
     if (row) row.classList.toggle('ni-switch-off', !enabled);
     const autoSaveChk = q('#ni-autosave-chk');
     if (autoSaveChk) autoSaveChk.checked = cfg.autoSaveEnabled === true;
-    niSyncTopbarStatus();
 }
 
 function niSyncTransBookToggleUI() {
@@ -4134,7 +3702,6 @@ function niSetTransBookMode(enabled) {
         document.getElementById('ni-storybar')?.remove();
     }
     if (typeof window.niPopSyncVisibility === 'function') window.niPopSyncVisibility();
-    niSyncTopbarStatus();
 }
 
 function niTogglePlugin() {
@@ -4398,79 +3965,6 @@ jQuery(async () => {
         }
     });
 
-    // 顶部状态栏快捷操作
-    $app.on('click', '#ni-top-power-btn', () => {
-        const chk = q('#ni-plugin-chk');
-        if (chk) {
-            chk.checked = !chk.checked;
-            niTogglePlugin();
-        }
-    });
-    $app.on('click', '#ni-top-api', () => {
-        niSwitchPage('process', q('.ni-nav-btn[data-page="process"]'));
-        const panel = q('#ni-clean-api');
-        if (panel && !panel.classList.contains('on')) niTogglePanel('ni-clean-api', 'ni-clean-cfg-btn');
-        panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-    $app.on('click', '#ni-btn-inspect', () => niOpenInspectModal());
-    $app.on('click', '#ni-inspect-close', () => {
-        const modal = q('#ni-inspect-modal');
-        if (modal) modal.style.display = 'none';
-    });
-    $app.on('click', '#ni-inspect-modal', function(e) {
-        if (e.target === this) this.style.display = 'none';
-    });
-
-    // 预制情节切片 & 预计算向量导入
-    $app.on('click', '#ni-btn-import-slices', () => q('#ni-premade-slices-fi')?.click());
-    $app.on('change', '#ni-premade-slices-fi', async function() {
-        const f = this.files?.[0];
-        if (f) { await niHandleImportPremadeSlices(f); this.value = ''; }
-    });
-    $app.on('click', '#ni-btn-import-vectors', () => q('#ni-premade-vectors-fi')?.click());
-    $app.on('change', '#ni-premade-vectors-fi', async function() {
-        const f = this.files?.[0];
-        if (f) { await niHandleImportPremadeVectors(f); this.value = ''; }
-    });
-    $app.on('click', '#ni-premade-tpl-btn', () => niDownloadPremadeTemplate());
-
-    // 多套清洗 API 配置切换与管理
-    $app.on('click', '.ni-clean-prof-pill', function() {
-        niSwitchCleanApiProfile(this.dataset.profId);
-    });
-    $app.on('click', '#ni-clean-prof-add', () => niAddCleanApiProfile());
-    $app.on('click', '#ni-clean-prof-rename', () => niRenameCleanApiProfile());
-    $app.on('click', '#ni-clean-prof-del', () => niDeleteCleanApiProfile());
-    $app.on('click', '#ni-clean-prof-test', () => niRunApiConnectionTest('clean'));
-
-    // 多套向量 API 配置切换与管理
-    $app.on('click', '.ni-vec-prof-pill', function() {
-        niSwitchVecApiProfile(this.dataset.profId);
-    });
-    $app.on('click', '#ni-vec-prof-add', () => niAddVecApiProfile());
-    $app.on('click', '#ni-vec-prof-rename', () => niRenameVecApiProfile());
-    $app.on('click', '#ni-vec-prof-del', () => niDeleteVecApiProfile());
-    $app.on('click', '#ni-vec-prof-test', () => niRunApiConnectionTest('vec'));
-
-    // 偏差单条事实锁定/静音 & 接下来剧情点点击填入输入框
-    $app.on('click', '.ni-dev-fact-lock', async function() {
-        await niToggleDeviationFactLock(this.dataset.factId);
-    });
-    $app.on('click', '.ni-dev-fact-toggle', async function() {
-        await niToggleDeviationFactEnabled(this.dataset.factId);
-    });
-    $app.on('click', '.ni-dev-upcoming-card', function() {
-        const text = this.dataset.fillText || '';
-        if (!text) return;
-        const ta = document.getElementById('send_textarea') || document.querySelector('#send_textarea');
-        if (ta) {
-            ta.value = text;
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
-            ta.focus();
-            globalThis.toastr?.info('已将该剧情点提示填入输入框');
-        }
-    });
-
     // 清洗 API 输入框
     $app.on('input', '#ni-clean-key, #ni-clean-url, #ni-clean-model', () => niSaveSettings());
     $app.on('click', '#ni-clean-fetch-models', () =>
@@ -4624,6 +4118,8 @@ jQuery(async () => {
 
     // 世界设定：AI全部生成
     $app.on('click', '#ni-world-gen-all', () => niWorldGenAll());
+    niBindLoreSourceControls();
+    niRefreshLoreSourcePickers({ refresh: true });
 
     // 世界设定：分类生成提示词
     $app.on('click', '#ni-world-prompt-btn', () => niTogglePanel('ni-world-pb', 'ni-world-prompt-btn'));
@@ -4798,6 +4294,25 @@ jQuery(async () => {
         }
         await niQueueDeviationGuideSave({ immediate: true });
         niSyncDeviationResultUI({ preserveBody: true });
+    });
+    $app.on('click', '#ni-dev-preserved-edit-toggle', async function() {
+        const editing = this.getAttribute('aria-expanded') === 'true';
+        if (editing) {
+            niUpdateDeviationSectionsFromUI();
+            await niQueueDeviationGuideSave({ immediate: true });
+            niSyncDeviationResultUI({ preserveBody: true, forceInputs: true });
+        }
+        this.setAttribute('aria-expanded', editing ? 'false' : 'true');
+        this.textContent = editing ? '编辑' : '完成';
+        niTogglePreservedEditor(!editing);
+    });
+    $app.on('click', '.ni-dev-kind-toggle[data-target]', function(e) {
+        // 「当前偏差约束」的折叠头：切换 textarea 显示
+        if (e.target.closest('textarea')) return;
+        const ta = q(`#${this.dataset.target}`);
+        if (!ta) return;
+        ta.hidden = !ta.hidden;
+        this.classList.toggle('ni-dev-kind-collapsed', ta.hidden);
     });
     $app.on('input', '.ni-dev-fact-inline-input', function() {
         niResizeDeviationFactInlineInput(this);

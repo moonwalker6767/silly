@@ -1,22 +1,4 @@
 <div class="ni-app" id="ni-app">
-  <!-- 顶部常驻状态栏 -->
-  <div class="ni-topbar" id="ni-topbar">
-    <div class="ni-topbar-left">
-      <span class="ni-topbar-dot" id="ni-top-dot"></span>
-      <span class="ni-topbar-novel" id="ni-top-novel" title="当前工作区小说">未加载小说</span>
-      <span class="ni-topbar-chip" id="ni-top-stages">阶段 —</span>
-      <button type="button" class="ni-topbar-chip ni-topbar-chip-api" id="ni-top-api" title="点击快速展开/切换清洗 API 配置">API 1</button>
-      <span class="ni-topbar-chip ni-topbar-chip-tb" id="ni-top-tb" style="display:none">穿书</span>
-    </div>
-    <div class="ni-topbar-right">
-      <button type="button" class="ni-topbar-btn" id="ni-btn-inspect" title="查看本轮实际注入内容与向量召回分数">
-        <i class="ti ti-eye"></i><span>诊断</span>
-      </button>
-      <button type="button" class="ni-topbar-power on" id="ni-top-power-btn" title="快速开关插件注入">
-        <i class="ti ti-power"></i><span id="ni-top-power-txt">开</span>
-      </button>
-    </div>
-  </div>
   <div class="ni-scroll" id="ni-scroll">
 
     <!-- ========== PAGE: PROCESS ==========-->
@@ -42,36 +24,6 @@
             <div class="ni-chunk-list" id="ni-chunk-list"></div>
           </div>
         </div>
-      </div>
-
-      <!-- Premade Slices & Vectors Import Card -->
-      <div class="ni-card" id="ni-premade-card">
-        <div class="ni-ctitle">
-          <span class="ni-ctitle-label"><i class="ti ti-package-import"></i>导入已有切片 / 向量</span>
-          <button type="button" class="ni-char-edit-btn" id="ni-premade-tpl-btn" style="margin-left:auto" title="下载标准 JSON 格式模板">
-            <i class="ti ti-download"></i>格式模板
-          </button>
-        </div>
-        <p class="ni-desc">可直接读取外部已做好的情节切片（JSON / JSONL / TXT）或预计算向量（JSON / JSONL / ZIP），跳过清洗或向量化步骤。</p>
-        <div class="ni-premade-mode-row">
-          <label for="ni-premade-vec-mode">向量写入方式</label>
-          <select id="ni-premade-vec-mode" class="ni-stage-inj-mode-sel">
-            <option value="replace" selected>覆盖当前小说向量</option>
-            <option value="append">追加到当前小说向量</option>
-            <option value="new">新建工作区直接载入</option>
-          </select>
-        </div>
-        <div class="ni-tool-row" style="margin-bottom:0">
-          <button type="button" class="ni-btn ni-btn-p ni-btn-inline" id="ni-btn-import-slices">
-            <i class="ti ti-file-import"></i>导入情节切片
-          </button>
-          <button type="button" class="ni-btn ni-btn-w ni-btn-inline" id="ni-btn-import-vectors">
-            <i class="ti ti-vector"></i>导入向量文件
-          </button>
-          <input type="file" id="ni-premade-slices-fi" style="display:none" accept=".json,.jsonl,.txt,.md">
-          <input type="file" id="ni-premade-vectors-fi" style="display:none" accept=".json,.jsonl,.zip">
-        </div>
-        <div class="ni-import-result" id="ni-premade-status" style="display:none"></div>
       </div>
 
       <!-- Clean Card-->
@@ -104,29 +56,19 @@
           </button>
         </div>
         <div class="ni-api-panel" id="ni-clean-api">
-          <div class="ni-api-profile-bar" id="ni-clean-profile-bar">
-            <div class="ni-api-profile-pills" id="ni-clean-profile-pills"></div>
-            <div class="ni-api-profile-acts">
-              <button type="button" class="ni-api-prof-btn" id="ni-clean-prof-add" title="新建一套 API 配置"><i class="ti ti-plus"></i></button>
-              <button type="button" class="ni-api-prof-btn" id="ni-clean-prof-rename" title="重命名当前配置"><i class="ti ti-pencil"></i></button>
-              <button type="button" class="ni-api-prof-btn" id="ni-clean-prof-del" title="删除当前配置"><i class="ti ti-trash"></i></button>
-              <button type="button" class="ni-api-prof-btn ni-api-prof-test" id="ni-clean-prof-test" title="测试当前 API 连通性"><i class="ti ti-plug-connected"></i>测试</button>
-            </div>
-          </div>
-          <div class="ni-api-test-msg" id="ni-clean-test-msg" style="display:none"></div>
           <div class="ni-stream-timeout-row">
             <label class="ni-timeout-label" title="每分钟最多发送的 API 请求次数，超出后自动排队等待">
               <i class="ti ti-traffic-lights"></i>每分钟限
-              <input type="text" id="ni-rate-limit" class="ni-kb-inp" value="3" inputmode="numeric" pattern="[0-9]*">
+              <input type="text" id="ni-rate-limit" class="ni-kb-inp" value="3" style="width:14px" inputmode="numeric" pattern="[0-9]*">
               <span>次请求</span>
             </label>
             <label class="ni-timeout-label" title="清洗、阶段概括和角色 AI 人设共用的最大并发请求数；1 表示串行，0 也按串行处理">
               <i class="ti ti-arrows-split"></i>并发
-              <input type="text" id="ni-api-concurrency" class="ni-kb-inp" value="1" inputmode="numeric" pattern="[0-9]*">
+              <input type="text" id="ni-api-concurrency" class="ni-kb-inp" value="1" style="width:14px" inputmode="numeric" pattern="[0-9]*">
             </label>
             <label class="ni-timeout-label" title="单段请求无响应超过设定时间后自动中止，最多重试3次">
               <i class="ti ti-clock-bolt"></i>无响应超过
-              <input type="text" id="ni-api-timeout" class="ni-kb-inp" value="15" inputmode="numeric" pattern="[0-9]*">
+              <input type="text" id="ni-api-timeout" class="ni-kb-inp" value="15" style="width:14px" inputmode="numeric" pattern="[0-9]*">
               <span>分钟自动重试</span>
             </label>
             <span class="ni-timeout-label" id="ni-clean-auto-resume-btn" title="一轮清洗结束后仍有失败或未完成的分段时，自动重新续跑，直到全部完成；等待期间可随时点「暂停」中断。全部完成后弹窗提醒" style="cursor:pointer;user-select:none">
@@ -198,6 +140,17 @@
           <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-btn-style">
             <i class="ti ti-sparkles"></i>生成文风
           </button>
+        </div>
+
+        <!-- 文风来源：本扩展提取 / 角色卡世界书 -->
+        <div class="ni-source-block">
+          <div class="ni-source-row">
+            <span class="ni-source-label"><i class="ti ti-database"></i>文风来源</span>
+            <select id="ni-style-source-mode" class="ni-source-select"></select>
+            <button type="button" class="ni-icon-btn ni-lore-refresh" id="ni-style-lore-refresh" title="刷新世界书条目"><i class="ti ti-refresh"></i></button>
+          </div>
+          <div class="ni-source-hint" id="ni-style-source-hint"></div>
+          <div class="ni-lore-picker" id="ni-style-lore-picker" hidden></div>
         </div>
 
         <!-- 设置面板-->
@@ -287,16 +240,6 @@
           <div id="ni-vec-stage-selector" class="ni-vec-stage-selector" style="max-height:240px;overflow-y:auto"></div>
         </div>
         <div class="ni-api-panel" id="ni-vec-api">
-          <div class="ni-api-profile-bar" id="ni-vec-profile-bar">
-            <div class="ni-api-profile-pills" id="ni-vec-profile-pills"></div>
-            <div class="ni-api-profile-acts">
-              <button type="button" class="ni-api-prof-btn" id="ni-vec-prof-add" title="新建一套向量 API 配置"><i class="ti ti-plus"></i></button>
-              <button type="button" class="ni-api-prof-btn" id="ni-vec-prof-rename" title="重命名当前向量配置"><i class="ti ti-pencil"></i></button>
-              <button type="button" class="ni-api-prof-btn" id="ni-vec-prof-del" title="删除当前向量配置"><i class="ti ti-trash"></i></button>
-              <button type="button" class="ni-api-prof-btn ni-api-prof-test" id="ni-vec-prof-test" title="测试当前向量 API 连通性"><i class="ti ti-plug-connected"></i>测试</button>
-            </div>
-          </div>
-          <div class="ni-api-test-msg" id="ni-vec-test-msg" style="display:none"></div>
           <div style="display:flex;gap:8px;margin-bottom:8px">
             <div class="ni-field" style="margin-bottom:0;flex:1">
               <label>召回时提取的消息内容 <i class="ti ti-info-circle" style="font-size:11px;opacity:.5" title="填标签名后，只提取该标签内的文字用于召回，多个匹配块全部拼接。&#10;留空则发送完整消息。&#10;若某条消息不含该标签，自动回退为完整消息。"></i></label>
@@ -310,12 +253,12 @@
           <div class="ni-stream-timeout-row">
             <label class="ni-timeout-label" title="向量化每分钟最多发送的 API 请求次数，超出后自动排队等待">
               <i class="ti ti-traffic-lights"></i>每分钟限
-              <input type="text" id="ni-vec-rate-limit" class="ni-kb-inp" value="3" inputmode="numeric" pattern="[0-9]*">
+              <input type="text" id="ni-vec-rate-limit" class="ni-kb-inp" value="3" style="width:14px" inputmode="numeric" pattern="[0-9]*">
               <span>次请求</span>
             </label>
             <label class="ni-timeout-label" title="同时发送的向量 API 请求数；1 表示串行，0 也按串行处理">
               <i class="ti ti-arrows-split"></i>并发
-              <input type="text" id="ni-vec-concurrency" class="ni-kb-inp" value="1" inputmode="numeric" pattern="[0-9]*">
+              <input type="text" id="ni-vec-concurrency" class="ni-kb-inp" value="1" style="width:14px" inputmode="numeric" pattern="[0-9]*">
             </label>
             <label class="ni-timeout-label" title="每次 Embedding API 请求批量提交的文本块数；批量可减少请求次数，但会增加单次请求负载">
               <i class="ti ti-packages"></i>每批
@@ -668,68 +611,41 @@
             <button type="button" class="ni-dev-retry-btn" id="ni-dev-retry-btn" title="暂无可重试范围" aria-label="暂无可重试范围"><i class="ti ti-refresh"></i></button>
             <i class="ti ti-chevron-down" style="font-size:12px;"></i>
           </div>
-          <div id="ni-dev-score-panel" class="ni-dev-score-panel" style="display:none">
-            <div class="ni-dev-score-grid">
-              <div class="ni-dev-score-item">
-                <div class="ni-dev-score-row"><span>主线贴合</span><strong id="ni-s0">0%</strong></div>
-                <div class="ni-dev-score-track"><div class="ni-dev-score-bar" id="ni-d0" style="width:0%"></div></div>
-              </div>
-              <div class="ni-dev-score-item">
-                <div class="ni-dev-score-row"><span>人物贴合</span><strong id="ni-s1">0%</strong></div>
-                <div class="ni-dev-score-track"><div class="ni-dev-score-bar" id="ni-d1" style="width:0%"></div></div>
-              </div>
-              <div class="ni-dev-score-item">
-                <div class="ni-dev-score-row"><span>地点贴合</span><strong id="ni-s2">0%</strong></div>
-                <div class="ni-dev-score-track"><div class="ni-dev-score-bar" id="ni-d2" style="width:0%"></div></div>
-              </div>
-              <div class="ni-dev-score-item">
-                <div class="ni-dev-score-row"><span>支线贴合</span><strong id="ni-s3">0%</strong></div>
-                <div class="ni-dev-score-track"><div class="ni-dev-score-bar" id="ni-d3" style="width:0%"></div></div>
-              </div>
-            </div>
-            <div class="ni-dev-summary-text" id="ni-dev-summary-text"></div>
-          </div>
           <div id="ni-dev-result-body" style="display:none;">
             <div class="ni-dev-section-list">
-              <!-- 块一：与原著相同 -->
-              <div class="ni-dev-block ni-dev-block-same">
-                <div class="ni-dev-facts-heading">
-                  <span class="ni-dev-section-title"><i class="ti ti-circle-check"></i>与原著相同（仍成立的原著要点）</span>
-                  <span class="ni-dev-block-badge ni-badge-same" id="ni-dev-same-count">0 点</span>
-                </div>
-                <div id="ni-dev-same-list" class="ni-dev-same-list"></div>
-                <details class="ni-dev-raw-edit">
-                  <summary>手动编辑保留要点原文</summary>
-                  <textarea id="ni-dev-preserved-facts" class="ni-dev-section-textarea" rows="4" spellcheck="false" placeholder="每行一条仍与原著一致的要点…"></textarea>
-                </details>
-              </div>
-              <!-- 块二：与原著不同 -->
-              <div class="ni-dev-block ni-dev-block-diff">
-                <div class="ni-dev-facts-heading">
-                  <span class="ni-dev-section-title"><i class="ti ti-git-branch"></i>与原著不同（已偏离的分支事实）</span>
-                  <span class="ni-dev-facts-actions">
-                    <span class="ni-dev-block-badge ni-badge-diff" id="ni-dev-diff-count">0 点</span>
-                    <button type="button" class="ni-dev-facts-action" id="ni-dev-facts-history-btn" aria-expanded="false">变更记录</button>
-                    <button type="button" class="ni-dev-facts-action" id="ni-dev-facts-edit-toggle" aria-expanded="false">编辑</button>
-                  </span>
-                </div>
-                <div class="ni-dev-facts-hint">可点击锁图标固定关键分支事实，或关闭眼睛暂不注入</div>
-                <div id="ni-dev-facts-list" class="ni-dev-facts-list"></div>
-                <div id="ni-dev-facts-history" class="ni-dev-facts-history" hidden></div>
-              </div>
-              <!-- 块三：接下来预计走什么剧情 -->
-              <div class="ni-dev-block ni-dev-block-upcoming">
-                <div class="ni-dev-facts-heading">
-                  <span class="ni-dev-section-title"><i class="ti ti-compass"></i>接下来预计剧情与关键点</span>
-                  <span class="ni-dev-block-badge ni-badge-upcoming" id="ni-dev-upcoming-count">0 个剧情点</span>
-                </div>
-                <div class="ni-dev-facts-hint">结合原著后续节点与当前偏差推演；点击任意剧情点可直接填入输入框</div>
-                <div id="ni-dev-upcoming-list" class="ni-dev-upcoming-list"></div>
-              </div>
-              <!-- 执行约束 -->
-              <div class="ni-dev-section">
-                <label class="ni-dev-section-title" for="ni-dev-current-constraint"><i class="ti ti-adjustments"></i>当前偏差执行约束（发送给写作模型）</label>
-                <textarea id="ni-dev-current-constraint" class="ni-dev-section-textarea" rows="4" spellcheck="false" placeholder="输入当前偏差约束…"></textarea>
+              <div class="ni-dev-compare">
+                <!-- ② 与原著不一样 -->
+                <section class="ni-dev-block ni-dev-block-diff">
+                  <header class="ni-dev-block-head">
+                    <span class="ni-dev-block-title"><i class="ti ti-git-branch"></i>与原著不一样</span>
+                    <span class="ni-dev-block-sub">当前分支中已成立、仍有效的事实</span>
+                    <span class="ni-dev-facts-actions">
+                      <button type="button" class="ni-dev-facts-action" id="ni-dev-facts-history-btn" aria-expanded="false">变更记录</button>
+                      <button type="button" class="ni-dev-facts-action" id="ni-dev-facts-edit-toggle" aria-expanded="false">编辑</button>
+                    </span>
+                  </header>
+                  <div id="ni-dev-facts-list" class="ni-dev-facts-list"></div>
+                  <div id="ni-dev-facts-history" class="ni-dev-facts-history" hidden></div>
+                  <div class="ni-dev-kind-group ni-dev-kind-group-collapsed" data-kind="constraint">
+                    <button type="button" class="ni-dev-kind-head ni-dev-kind-toggle" data-target="ni-dev-current-constraint"><i class="ti ti-adjustments"></i>当前偏差约束<span class="ni-dev-kind-count">执行说明</span><i class="ti ti-chevron-down ni-dev-kind-chev"></i></button>
+                    <textarea id="ni-dev-current-constraint" class="ni-dev-section-textarea" rows="5" spellcheck="false" placeholder="输入当前偏差约束…"></textarea>
+                  </div>
+                </section>
+                <!-- ② 与原著一样 -->
+                <section class="ni-dev-block ni-dev-block-same">
+                  <header class="ni-dev-block-head">
+                    <span class="ni-dev-block-title"><i class="ti ti-book"></i>与原著一样</span>
+                    <span class="ni-dev-block-sub">仍保留、未被推翻的原著事实</span>
+                    <span class="ni-dev-facts-actions">
+                      <button type="button" class="ni-dev-facts-action" id="ni-dev-preserved-edit-toggle" aria-expanded="false">编辑</button>
+                    </span>
+                  </header>
+                  <div id="ni-dev-preserved-list" class="ni-dev-facts-list"></div>
+                  <div class="ni-dev-kind-group" id="ni-dev-preserved-editor" hidden>
+                    <textarea id="ni-dev-preserved-facts" class="ni-dev-section-textarea" rows="5" spellcheck="false" placeholder="输入仍保留的原著事实，每行一条；可用「【人物】」等前缀标注类别…"></textarea>
+                    <div class="ni-dev-facts-hint">每行一条，支持「- 【人物】xxx」格式标注类别，不标注则归入「其他」。</div>
+                  </div>
+                </section>
               </div>
             </div>
           </div>
@@ -857,6 +773,15 @@
           <i class="ti ti-chevron-down ni-world-chevron-icon" id="ni-world-chevron" style="margin-left:auto;font-size:14px;color:var(--color-text-tertiary);transition:transform .2s;"></i>
         </div>
         <div id="ni-world-body-wrap" style="display:none">
+          <div class="ni-source-block">
+            <div class="ni-source-row">
+              <span class="ni-source-label"><i class="ti ti-database"></i>设定来源</span>
+              <select id="ni-world-source-mode" class="ni-source-select"></select>
+              <button type="button" class="ni-icon-btn ni-lore-refresh" id="ni-world-lore-refresh" title="刷新世界书条目"><i class="ti ti-refresh"></i></button>
+            </div>
+            <div class="ni-source-hint" id="ni-world-source-hint"></div>
+            <div class="ni-lore-picker" id="ni-world-lore-picker" hidden></div>
+          </div>
           <div class="ni-world-gen-row" id="ni-world-gen-row">
             <button class="ni-world-gen-all-btn" id="ni-world-gen-all"><i class="ti ti-sparkles"></i>AI全部生成</button>
             <button class="ni-icon-btn" id="ni-world-prompt-btn" title="编辑提示词"><i class="ti ti-code"></i></button>
@@ -1510,19 +1435,6 @@
       <pre class="ni-vec-debug-content" id="ni-vec-debug-content"></pre>
       <div class="ni-modal-btns">
         <button class="ni-modal-confirm" id="ni-vec-debug-close">关闭</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 本轮注入与向量召回诊断弹窗 -->
-  <div class="ni-modal-bg" id="ni-inspect-modal" style="display:none">
-    <div class="ni-modal ni-vec-debug-modal-card ni-inspect-modal-card" role="dialog" aria-modal="true" aria-labelledby="ni-inspect-title">
-      <div class="ni-modal-title" id="ni-inspect-title">本轮注入与召回诊断</div>
-      <div class="ni-inspect-body" id="ni-inspect-body">
-        <div class="ni-empty">尚未触发发送，发送一条消息后可查看本轮实际注入与向量召回明细。</div>
-      </div>
-      <div class="ni-modal-btns">
-        <button class="ni-modal-confirm" id="ni-inspect-close">关闭</button>
       </div>
     </div>
   </div>
