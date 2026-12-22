@@ -760,10 +760,11 @@ const NI_API_PROFILE_INPUTS = {
 
 // 浏览器空闲时再执行，避免拖慢首次打开
 // 在向量卡片下方展示最近一次注入的原著片段，方便核对召回内容
-function niShowVecRecall(text) {
+function niShowVecRecall(text, meta = {}) {
     const view = q('#ni-vec-recall-view');
     const body = q('#ni-vec-recall-body');
     const raw = String(text || '').trim();
+    niInjRecRecall(raw, meta);
     if (!view || !body) return;
     if (!raw) { view.hidden = true; return; }
     // 按“【…】”小节标题切分；没有标题就按空行切分
@@ -780,6 +781,493 @@ function niShowVecRecall(text) {
     if (count) count.textContent = `${items.length} 条`;
     view.hidden = false;
 }
+
+// ============================================================
+// 注入一览：记录每轮真正发出去的注入内容，并预览下一轮将要注入的内容
+// ============================================================
+// 两种去向：
+//   prompt —— 随本轮请求直接发给模型（输入栏里看不到）；
+//   input  —— 填进输入栏，由用户决定是否发送（目前只有留台单的「推演」结果）。
+const NI_INJ_TARGET_PROMPT = 'prompt';
+const NI_INJ_TARGET_INPUT = 'input';
+const NI_INJ_POS_LABEL = { 2: '主提示前', 0: '主提示后', 1: '聊天内' };
+const NI_INJ_ROLE_LABEL = { 0: '系统', 1: '用户', 2: '助手' };
+const NI_INJ_SLOT_META = {
+    [`${EXT_NAME}_user_sub`]:           { title: '用户代入身份',          icon: 'ti-user-heart',   source: '设置 · 用户代入' },
+    [`${EXT_NAME}_user_role_boundary`]: { title: '用户角色边界',          icon: 'ti-shield-check', source: '设置 · 用户代入' },
+    [`${EXT_NAME}_vec`]:                { title: '向量召回片段',          icon: 'ti-search',       source: '处理 · 向量化' },
+    [`${EXT_NAME}_plot`]:               { title: '阶段剧情（直注）',      icon: 'ti-book',         source: '阶段 / 处理 · 注入设置' },
+    [`${EXT_NAME}_char`]:               { title: '角色人设',              icon: 'ti-users',        source: '角色 / 处理 · 注入设置' },
+    [`${EXT_NAME}_world`]:              { title: '世界设定',              icon: 'ti-world',        source: '处理 · 注入设置' },
+    [`${EXT_NAME}_dev`]:                { title: '剧情偏差约束',          icon: 'ti-compass',      source: '处理 · 前文偏差分析' },
+    [`${EXT_NAME}_style`]:              { title: '文风执行指南',          icon: 'ti-brush',        source: '处理 · 文风' },
+    [`${EXT_NAME}_tb_pick`]:            { title: '留台单 · 选定剧情条目', icon: 'ti-bookmark',     source: '留台单 → 选取条目注入', once: true },
+    [`${EXT_NAME}_tb_advance`]:         { title: '穿书 · 开场 / 推进提示词', icon: 'ti-flag',      source: '留台单 / 状态栏 → 切换节点', once: true },
+    [`${EXT_NAME}_tb_ongoing`]:         { title: '穿书 · 持续提示词',      icon: 'ti-repeat',       source: '设置 · 穿书模式' },
+};
+const NI_INJ_REC = { turn: 0, when: 0, items: [], recall: null, input: [] };
+let _niInjRenderTimer = 0;
+let _niInjTab = 'upcoming';
+let _niInjAllOpen = false;
+
+/** 通用注入与穿书注入是同一个事件里的两个监听器，1.5 秒内视为同一轮。 */
+function niInjRecBeginTurn() {
+    if (Date.now() - NI_INJ_REC.when > 1500) {
+        NI_INJ_REC.turn += 1;
+        NI_INJ_REC.when = Date.now();
+        NI_INJ_REC.items = [];
+        NI_INJ_REC.recall = null;
+    }
+    return NI_INJ_REC;
+}
+
+function niInjCountChars(text) {
+    return String(text || '').replace(/\s/g, '').length;
+}
+
+function niInjRecAdd(key, content, pos, depth, role) {
+    const text = String(content || '');
+    if (!text.trim()) return;
+    const rec = niInjRecBeginTurn();
+    const meta = NI_INJ_SLOT_META[key] || { title: key, icon: 'ti-code', source: '' };
+    const item = {
+        key,
+        target: NI_INJ_TARGET_PROMPT,
+        title: meta.title,
+        icon: meta.icon,
+        source: meta.source,
+        once: !!meta.once,
+        pos: Number(pos),
+        depth: Number(depth),
+        role: Number(role),
+        chars: niInjCountChars(text),
+        content: text,
+    };
+    const idx = rec.items.findIndex(it => it.key === key);
+    if (idx >= 0) rec.items[idx] = item;
+    else rec.items.push(item);
+    niInjRenderSoon();
+}
+
+/** 向量召回结果：按「【…】」小节标题拆成条目，便于逐条查看。 */
+function niInjSplitRecall(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const parts = raw.split(/\n(?=【[^】]{1,40}】)/).map(s => s.trim()).filter(Boolean);
+    const chunks = (parts.length > 1 ? parts : raw.split(/\n{2,}/)).filter(s => s.trim());
+    return chunks.map((item, i) => {
+        const m = item.match(/^【([^】]{1,40})】\s*([\s\S]*)$/);
+        return {
+            title: m ? m[1] : `片段 ${i + 1}`,
+            text: (m ? m[2] : item).trim(),
+        };
+    });
+}
+
+function niInjRecRecall(text, meta = {}) {
+    const raw = String(text || '').trim();
+    if (!raw) return;
+    const rec = niInjRecBeginTurn();
+    rec.recall = {
+        when: Date.now(),
+        items: niInjSplitRecall(raw),
+        chars: niInjCountChars(raw),
+        meta: { ...meta },
+    };
+    niInjRenderSoon();
+}
+
+/** 输入栏记录不参与「轮次」归零：用户点推演结果时可能离上一轮很久。 */
+function niInjRecInput(text, meta = {}) {
+    const raw = String(text || '').trim();
+    if (!raw) return;
+    NI_INJ_REC.input.unshift({
+        at: Date.now(),
+        title: meta.title || '留台单 · 推演结果',
+        content: raw,
+        chars: niInjCountChars(raw),
+    });
+    if (NI_INJ_REC.input.length > 30) NI_INJ_REC.input.length = 30;
+    niInjRenderSoon();
+}
+
+function niInjStageTitle(si) {
+    const t = S.stageTitles?.[si];
+    return (typeof t === 'string' && t.trim()) ? t.trim() : `第 ${Number(si) + 1} 阶段`;
+}
+
+function niInjBuildCharInjection(cfg) {
+    if (!S.characters.length) return '';
+    const userSubCfg = niGetUserSubConfig();
+    const charLines = [];
+    S.characters.forEach((c, idx) => {
+        if (!c.name) return;
+        if (c.enabled === false) return;
+        if (niIsUserSubReplaceSelectedChar(idx, userSubCfg)) return;
+        const isUserSubPlayChar = niIsUserSubSelectedChar(idx, userSubCfg) && niIsUserSubPlayMode(userSubCfg);
+        const lines = isUserSubPlayChar
+            ? [`[用户扮演原著角色资料：<user>（原著角色：${c.name}；${c.role || '其他'}）]`]
+            : `[原著角色NPC：${c.name}（${c.role || '其他'}）]`;
+        const showRaw = c.showRaw !== false;
+        const showAi  = niGetCharAiShowEnabled(idx);
+        const aiProfile = niGetCharAiProfile(idx);
+        if (showAi && aiProfile) {
+            if (typeof aiProfile === 'object') {
+                const p = aiProfile;
+                if (p.identity)    lines.push(`身份：${p.identity}`);
+                if (p.appearance)  lines.push(`外貌：${p.appearance}`);
+                if (p.personality) lines.push(`性格：${p.personality}`);
+                if (p.relations)   lines.push(`关系：${p.relations}`);
+            } else {
+                lines.push(aiProfile);
+            }
+        } else if (showRaw) {
+            if (c.identity)    lines.push(`身份：${c.identity}`);
+            if (c.appearance)  lines.push(`外貌：${c.appearance}`);
+            if (c.personality) lines.push(`性格：${c.personality}`);
+            if (c.relations)   lines.push(`关系：${c.relations}`);
+        }
+        if (lines.length > 1) charLines.push(lines.join('\n'));
+    });
+    if (!charLines.length) return '';
+    const charIntro = userSubCfg.userSubEnabled
+        ? (niIsUserSubPlayMode(userSubCfg)
+            ? '说明：以下为原著角色资料。标记为“用户扮演原著角色资料：<user>”的条目属于 <user> 的既有身份与人物基础，不是独立NPC；其他角色仍作为NPC演绎。'
+            : '说明：以下为原著角色NPC资料。已由“用户代入角色”映射到 <user> 的原著角色不会在此处作为独立NPC发送；其他角色仍作为NPC演绎。')
+        : '说明：以下原著角色默认作为故事中的独立NPC处理，不默认等同于 <user>；不要把原著角色经历、剧情事件、身份关系或原著角色曾经做出的选择自动映射到 <user>。';
+    return niMergeSourceTexts({
+        extText: `[原著角色人设]\n${charIntro}\n\n${charLines.join('\n\n')}\n[/原著角色人设]`,
+        loreText: niBuildCharLoreText(),
+        mode: cfg.charSourceMode,
+    });
+}
+
+/** 下一轮将要注入的内容预览（只读，不产生任何副作用）。 */
+function niInjBuildPreview() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const list = [];
+    if (cfg.pluginEnabled === false) return { disabled: true, list };
+    const safe = fn => { try { return fn(); } catch (e) { console.warn('[NI] 注入预览失败:', e); return null; } };
+    const push = (key, content, pos, depth, role, note = '', status = 'planned') => {
+        const meta = NI_INJ_SLOT_META[key] || { title: key, icon: 'ti-code', source: '' };
+        const text = String(content || '');
+        list.push({
+            key, status, note,
+            target: NI_INJ_TARGET_PROMPT,
+            title: meta.title, icon: meta.icon, source: meta.source, once: !!meta.once,
+            pos: Number(pos), depth: Number(depth), role: Number(role),
+            chars: niInjCountChars(text),
+            content: text,
+        });
+    };
+
+    const tbOn = !!cfg.transBookMode;
+    const immersionAppend = tbOn ? (safe(() => niTbGetImmersionAppend(cfg)) || '') : '';
+
+    // ── 一次性：已排队、下次发送才生效 ──
+    if (tbOn) {
+        const pick = safe(() => niTbPeekPendingPickInjection()) || '';
+        if (pick) push(`${EXT_NAME}_tb_pick`, pick, 1, 1, 0, '已在留台单选取，下次发送时注入一次', 'pending');
+        const advance = safe(() => niTbPeekPendingAdvancePrompt()) || '';
+        if (advance && !S.tbPaused) {
+            push(`${EXT_NAME}_tb_advance`, advance + immersionAppend, 1, 1, 0, '切换节点后的一次性提示词，下次发送时注入一次', 'pending');
+        }
+    }
+
+    // ── 每轮固定项 ──
+    const userSub = safe(() => niBuildUserSubIdentityPrompt()) || '';
+    if (userSub) push(`${EXT_NAME}_user_sub`, userSub, 0, 0, 0);
+    const roleBoundary = safe(() => niBuildUserRoleBoundaryPrompt()) || '';
+    if (roleBoundary) push(`${EXT_NAME}_user_role_boundary`, roleBoundary, 0, 0, 0);
+
+    // ── 向量召回：内容要发送时才能知道，这里只预告范围 ──
+    const vecPos    = cfg.vecInjPos    ?? DEFAULT_SETTINGS.vecInjPos;
+    const vecDepth  = cfg.injDepth     ?? DEFAULT_SETTINGS.injDepth;
+    const vecRole   = cfg.vecInjRole   ?? DEFAULT_SETTINGS.vecInjRole;
+    const plotPos   = cfg.plotInjPos   ?? DEFAULT_SETTINGS.plotInjPos;
+    const plotDepth = cfg.plotInjDepth ?? DEFAULT_SETTINGS.plotInjDepth;
+    const plotRole  = cfg.plotInjRole  ?? DEFAULT_SETTINGS.plotInjRole;
+    const plan = safe(() => niResolveStageInjectionExecutionPlan(cfg));
+    if (plan) {
+        const cur = plan.vectorRecallScope?.currentStages || [];
+        const hist = plan.vectorRecallScope?.historicalStages || [];
+        if (!plan.vectorInjectionDisabled && (cur.length || hist.length)) {
+            const scope = [
+                cur.length ? `当前阶段：${cur.map(niInjStageTitle).join('、')}` : '',
+                hist.length ? `历史阶段：${hist.map(niInjStageTitle).join('、')}` : '',
+            ].filter(Boolean).join('；');
+            push(`${EXT_NAME}_vec`, '', vecPos, vecDepth, vecRole, `发送时按最近几条对话召回，范围 → ${scope}。召回到的片段会显示在「向量召回」页。`);
+        }
+        if (plan.directStageInjectionStages.length) {
+            const payload = safe(() => niBuildStageInjectionPayloadForPlan(plan, cfg));
+            let note = `阶段：${plan.directStageInjectionStages.map(niInjStageTitle).join('、')}`;
+            if (payload?.omittedStages?.length) note += `；超出 Token 上限未注入：${payload.omittedStages.map(niInjStageTitle).join('、')}`;
+            push(`${EXT_NAME}_plot`, payload?.content || '', plotPos, plotDepth, plotRole, note);
+        }
+    }
+
+    const charContent = safe(() => niInjBuildCharInjection(cfg)) || '';
+    if (charContent) {
+        push(`${EXT_NAME}_char`, charContent,
+            cfg.charInjPos ?? DEFAULT_SETTINGS.charInjPos, cfg.charInjDepth ?? DEFAULT_SETTINGS.charInjDepth, cfg.charInjRole ?? DEFAULT_SETTINGS.charInjRole);
+    }
+    const worldContent = safe(() => niMergeSourceTexts({
+        extText: niBuildWorldInjectionText(niGetWorldCategories()),
+        loreText: niBuildWorldLoreText(),
+        mode: cfg.worldSourceMode,
+    })) || '';
+    if (worldContent) {
+        push(`${EXT_NAME}_world`, worldContent,
+            cfg.worldInjPos ?? DEFAULT_SETTINGS.worldInjPos, cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth, cfg.worldInjRole ?? DEFAULT_SETTINGS.worldInjRole);
+    }
+    const deviationGuide = safe(() => niGetDeviationGuideText({ preferUI: true }).trim()) || '';
+    if (deviationGuide) {
+        push(`${EXT_NAME}_dev`, `[当前剧情偏差约束]\n${deviationGuide}\n[/当前剧情偏差约束]`,
+            cfg.devInjPos ?? DEFAULT_SETTINGS.devInjPos, cfg.devInjDepth ?? DEFAULT_SETTINGS.devInjDepth, cfg.devInjRole ?? DEFAULT_SETTINGS.devInjRole);
+    }
+    const styleIsDirect = cfg.styleSourceMode === 'direct';
+    const styleExtGuide = styleIsDirect ? '' : (safe(() => (q('#ni-style-result')?.value || S.styleGuide || '').trim()) || '');
+    if (styleExtGuide) {
+        push(`${EXT_NAME}_style`, `[文风执行指南]\n${styleExtGuide}\n[/文风执行指南]`,
+            cfg.styleInjPos ?? DEFAULT_SETTINGS.styleInjPos, cfg.styleInjDepth ?? DEFAULT_SETTINGS.styleInjDepth, cfg.styleInjRole ?? DEFAULT_SETTINGS.styleInjRole);
+    }
+
+    // ── 穿书持续提示词 ──
+    if (tbOn) {
+        if (S.tbPaused) {
+            push(`${EXT_NAME}_tb_ongoing`, '', 1, 1, 0, '穿书提示词已暂停，发送时不注入；沉浸提示仍按自己的开关单独生效。');
+        } else {
+            const ongoing = safe(() => {
+                const nodes = niGetTbNodes();
+                const curNode = niTbGetInjectionNode(nodes) || nodes[0];
+                if (!curNode) return '';
+                const ongoingTpl = (cfg.tbOngoingPrompt || TB_DEFAULT_ONGOING_PROMPT).trim();
+                return ongoingTpl
+                    .replace(/{B_TITLE}/g, curNode.title)
+                    .replace(/{B_BODY}/g,  curNode.body || '（暂无描述）') + immersionAppend;
+            }) || '';
+            if (ongoing) push(`${EXT_NAME}_tb_ongoing`, ongoing, 1, 1, 0);
+            else if (immersionAppend) push(`${EXT_NAME}_tb_ongoing`, immersionAppend, 1, 1, 0, '当前没有可注入的剧情节点，只发送沉浸提示。');
+        }
+    }
+    return { disabled: false, list };
+}
+
+function niInjFormatTarget(it) {
+    if (it.target === NI_INJ_TARGET_INPUT) return '输入栏';
+    const parts = [NI_INJ_POS_LABEL[it.pos] ?? `位置 ${it.pos}`];
+    if (Number(it.pos) === 1) parts.push(`深度 ${it.depth}`);
+    parts.push(NI_INJ_ROLE_LABEL[it.role] ?? '');
+    return parts.filter(Boolean).join(' · ');
+}
+
+function niInjFormatTime(ts) {
+    try {
+        return new Date(ts).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    } catch (_) {
+        return '';
+    }
+}
+
+function niInjCardHtml(it, idx, { status = 'injected' } = {}) {
+    const esc = s => niEscHtml(String(s ?? ''));
+    const isInput = it.target === NI_INJ_TARGET_INPUT;
+    const statusBadge = status === 'pending'
+        ? '<span class="ni-inj-badge ni-inj-badge-pending">待发送 · 一次性</span>'
+        : status === 'planned'
+            ? (it.once
+                ? '<span class="ni-inj-badge ni-inj-badge-planned">切换节点时才注入</span>'
+                : '<span class="ni-inj-badge ni-inj-badge-planned">每轮自动</span>')
+            : '<span class="ni-inj-badge ni-inj-badge-done">已发送</span>';
+    const targetBadge = isInput
+        ? '<span class="ni-inj-badge ni-inj-badge-target is-input"><i class="ti ti-keyboard"></i>输入栏</span>'
+        : '<span class="ni-inj-badge ni-inj-badge-target is-prompt"><i class="ti ti-message-2"></i>提示词</span>';
+    const metaParts = [
+        isInput ? `填入时间 ${niInjFormatTime(it.at)}` : niInjFormatTarget(it),
+        it.chars ? `${it.chars} 字` : '',
+        it.source || '',
+    ].filter(Boolean);
+    const hasText = !!(it.content && it.content.trim());
+    const body = hasText
+        ? `<details class="ni-inj-detail"${_niInjAllOpen ? ' open' : ''}><summary>查看全文</summary><pre class="ni-inj-pre">${esc(it.content)}</pre></details>`
+        : `<div class="ni-inj-nocontent">${esc(it.note || '发送后才会生成内容')}</div>`;
+    const pendingLook = status === 'pending' || (status === 'planned' && it.once);
+    return `<div class="ni-inj-card${pendingLook ? ' is-pending' : ''}" data-idx="${idx}">
+      <div class="ni-inj-card-head">
+        <span class="ni-inj-ico"><i class="ti ${it.icon || 'ti-code'}"></i></span>
+        <span class="ni-inj-name">${esc(it.title)}</span>
+        ${targetBadge}${statusBadge}
+      </div>
+      <div class="ni-inj-card-meta">${metaParts.map(p => `<span>${esc(p)}</span>`).join('')}</div>
+      ${it.note && hasText ? `<div class="ni-inj-note">${esc(it.note)}</div>` : ''}
+      ${body}
+      ${hasText ? `<div class="ni-inj-actions"><button type="button" class="ni-inj-tool ni-inj-copy" data-copy="${idx}"><i class="ti ti-copy"></i>复制内容</button></div>` : ''}
+    </div>`;
+}
+
+function niInjRecallHtml(recall) {
+    const esc = s => niEscHtml(String(s ?? ''));
+    const meta = recall.meta || {};
+    const metaParts = [
+        recall.items.length ? `${recall.items.length} 条片段` : '',
+        recall.chars ? `${recall.chars} 字` : '',
+        niInjFormatTime(recall.when),
+    ].filter(Boolean);
+    const queryParts = [
+        meta.msgCount ? `用最近 ${meta.msgCount} 条对话做查询` : '',
+        meta.nodeTitle ? `锚定当前节点「${meta.nodeTitle}」` : '',
+        Array.isArray(meta.keywords) && meta.keywords.length ? `关键词：${meta.keywords.slice(0, 8).join('、')}` : '',
+    ].filter(Boolean);
+    const items = recall.items.map((item, i) => `<div class="ni-inj-card" data-idx="${i}">
+      <div class="ni-inj-card-head">
+        <span class="ni-inj-ico ni-inj-ico-vec"><i class="ti ti-search"></i></span>
+        <span class="ni-inj-name">${esc(item.title)}</span>
+        <span class="ni-inj-badge ni-inj-badge-target is-vec"><i class="ti ti-message-2"></i>已注入提示词</span>
+      </div>
+      <details class="ni-inj-detail"${_niInjAllOpen || recall.items.length <= 3 ? ' open' : ''}><summary>查看全文</summary><pre class="ni-inj-pre">${esc(item.text)}</pre></details>
+      <div class="ni-inj-actions"><button type="button" class="ni-inj-tool ni-inj-copy" data-copy="${i}"><i class="ti ti-copy"></i>复制内容</button></div>
+    </div>`).join('');
+    return `<div class="ni-inj-recall-meta">
+        <div class="ni-inj-recall-stats">${metaParts.map(p => `<span>${esc(p)}</span>`).join('<i class="ni-inj-dot">·</i>')}</div>
+        ${queryParts.length ? `<div class="ni-inj-recall-query">${queryParts.map(esc).join('；')}</div>` : ''}
+      </div>${items || '<div class="ni-inj-empty">本轮没有召回任何片段。</div>'}`;
+}
+
+function niInjRender() {
+    const page = q('#ni-pg-inject');
+    if (!page) return;
+    const body = q('#ni-inj-body');
+    if (!body) return;
+    const cfg = extension_settings[EXT_NAME] || {};
+    const preview = niInjBuildPreview();
+    const injected = NI_INJ_REC.items.filter(it => it.target === NI_INJ_TARGET_PROMPT);
+    const pendingCount = preview.disabled ? 0 : preview.list.filter(it => it.status === 'pending').length;
+    const plannedCount = preview.disabled ? 0 : preview.list.filter(it => it.status === 'planned').length;
+
+    const stats = q('#ni-inj-stats');
+    if (stats) {
+        const rec = NI_INJ_REC.recall;
+        stats.innerHTML = (cfg.pluginEnabled === false
+            ? '<span class="ni-inj-stat is-warn"><i class="ti ti-power"></i>插件总开关已关闭，不会注入任何内容</span>'
+            : [
+                `<span class="ni-inj-stat"><i class="ti ti-send"></i>上一轮已注入 <b>${injected.length}</b> 项</span>`,
+                `<span class="ni-inj-stat"><i class="ti ti-clock-hour-4"></i>下一轮：待发送 <b>${pendingCount}</b> 项 · 每轮自动 <b>${plannedCount}</b> 项</span>`,
+                `<span class="ni-inj-stat"><i class="ti ti-search"></i>向量召回 <b>${rec ? rec.items.length : 0}</b> 条</span>`,
+                `<span class="ni-inj-stat"><i class="ti ti-keyboard"></i>输入栏 <b>${NI_INJ_REC.input.length}</b> 次</span>`,
+            ].join(''))
+            + (NI_INJ_REC.when ? `<span class="ni-inj-stat ni-inj-stat-time"><i class="ti ti-history"></i>第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)}</span>` : '');
+    }
+    qa('#ni-pg-inject .ni-inj-tab').forEach(tab => {
+        const name = tab.dataset.injTab;
+        tab.classList.toggle('on', name === _niInjTab);
+        const n = tab.querySelector('.ni-inj-tab-n');
+        if (!n) return;
+        const count = name === 'upcoming' ? (preview.disabled ? 0 : preview.list.length)
+            : name === 'injected' ? injected.length
+            : name === 'recall' ? (NI_INJ_REC.recall?.items.length || 0)
+            : NI_INJ_REC.input.length;
+        n.textContent = String(count);
+        n.hidden = !count;
+    });
+
+    let html = '';
+    if (_niInjTab === 'upcoming') {
+        if (preview.disabled) {
+            html = '<div class="ni-inj-empty"><i class="ti ti-power"></i>插件总开关已关闭，下一轮不会注入任何内容。</div>';
+        } else if (!preview.list.length) {
+            html = '<div class="ni-inj-empty"><i class="ti ti-send"></i>下一轮没有需要注入的内容。<br>在「处理」页完成清洗 / 向量化，或在角色、世界、文风、偏差模块填好资料后，这里会列出它们。</div>';
+        } else {
+            const pending = preview.list.filter(it => it.status === 'pending');
+            const planned = preview.list.filter(it => it.status === 'planned');
+            html = (pending.length
+                ? `<div class="ni-inj-sec">已排队 · 下次发送时注入一次</div>${pending.map((it, i) => niInjCardHtml(it, preview.list.indexOf(it), { status: 'pending' })).join('')}`
+                : '')
+                + (planned.length
+                    ? `<div class="ni-inj-sec">每轮自动注入</div>${planned.map(it => niInjCardHtml(it, preview.list.indexOf(it), { status: 'planned' })).join('')}`
+                    : '');
+        }
+    } else if (_niInjTab === 'injected') {
+        html = injected.length
+            ? `<div class="ni-inj-sec">第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)} 实际发给模型的内容（已替换用户代入名称）</div>${injected.map((it, i) => niInjCardHtml(it, i)).join('')}`
+            : '<div class="ni-inj-empty"><i class="ti ti-history"></i>这个页面还没有发送过消息。<br>发送一条消息后，这里会逐项列出实际注入提示词的内容。</div>';
+    } else if (_niInjTab === 'recall') {
+        html = NI_INJ_REC.recall
+            ? niInjRecallHtml(NI_INJ_REC.recall)
+            : '<div class="ni-inj-empty"><i class="ti ti-search"></i>还没有向量召回记录。<br>完成向量化并发送一条消息后，这里会按条列出召回的原著片段。</div>';
+    } else {
+        html = NI_INJ_REC.input.length
+            ? `<div class="ni-inj-sec">从留台单填进输入栏的内容（不会被自动发送）</div>${NI_INJ_REC.input.map((it, i) => niInjCardHtml({
+                ...it, target: NI_INJ_TARGET_INPUT, icon: 'ti-keyboard', source: '留台单 → 推演结果', pos: 0, depth: 0, role: 1,
+            }, i)).join('')}`
+            : '<div class="ni-inj-empty"><i class="ti ti-keyboard"></i>还没有往输入栏填过内容。<br>留台单「推演」出来的条目，点一下就会填进输入栏，由你决定是否发送。</div>';
+    }
+    body.innerHTML = html;
+    const expandBtn = q('#ni-inj-expand');
+    if (expandBtn) {
+        const details = body.querySelectorAll('details.ni-inj-detail');
+        expandBtn.hidden = !details.length;
+        const lbl = expandBtn.querySelector('span');
+        if (lbl) lbl.textContent = _niInjAllOpen ? '全部收起' : '全部展开';
+    }
+}
+
+function niInjRenderSoon() {
+    clearTimeout(_niInjRenderTimer);
+    _niInjRenderTimer = setTimeout(() => {
+        if (q('#ni-pg-inject')?.classList.contains('on')) niInjRender();
+    }, 250);
+}
+
+function niInjGetTabList() {
+    if (_niInjTab === 'upcoming') {
+        const preview = niInjBuildPreview();
+        return preview.disabled ? [] : preview.list;
+    }
+    if (_niInjTab === 'injected') return NI_INJ_REC.items.filter(it => it.target === NI_INJ_TARGET_PROMPT);
+    if (_niInjTab === 'recall') return NI_INJ_REC.recall?.items || [];
+    return NI_INJ_REC.input;
+}
+
+function niInjCopyFallback(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) { /* 忽略 */ }
+    ta.remove();
+}
+
+function niInjCopyText(text) {
+    const done = () => {
+        const toast = q('#ni-inj-toast');
+        if (!toast) return;
+        toast.textContent = '已复制';
+        toast.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => toast.classList.remove('show'), 1400);
+    };
+    try {
+        if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).then(done, () => { niInjCopyFallback(text); done(); });
+            return;
+        }
+    } catch (_) { /* 忽略，走兜底 */ }
+    niInjCopyFallback(text);
+    done();
+}
+
+function niInjClearRecords() {
+    NI_INJ_REC.items = [];
+    NI_INJ_REC.recall = null;
+    NI_INJ_REC.input = [];
+    NI_INJ_REC.when = 0;
+    NI_INJ_REC.turn = 0;
+    niInjRender();
+}
+
+window.niInjDebug = { rec: NI_INJ_REC, render: niInjRender, add: niInjRecAdd, recall: niInjRecRecall, input: niInjRecInput, preview: niInjBuildPreview };
 
 function niDeferIdle(fn, timeout = 2000) {
     if (typeof window.requestIdleCallback === 'function') return window.requestIdleCallback(() => fn(), { timeout });
@@ -2428,6 +2916,7 @@ const {
     niTbConsumePendingAdvancePrompt,
     niTbResetPromptRuntimeState,
     niTbConsumePendingPickInjection,
+    niTbPeekPendingPickInjection,
 } = createTransbookController({
     state: S,
     defaultSettings: DEFAULT_SETTINGS,
@@ -3719,6 +4208,7 @@ async function onPromptReady(eventData) {
     function doInject(key, content, pos, depth, role, opts = {}) {
         if (opts.applyUserSub !== false) content = niApplyUserSubstitution(content);
         if (!content.trim()) return;
+        niInjRecAdd(key, content, pos, depth, role);
         if (eventData?.chat && Array.isArray(eventData.chat)) {
             niInsertIntoEventChat(eventData.chat, content, pos, depth, role);
         } else if (setExtensionPrompt) {
@@ -3801,7 +4291,11 @@ async function onPromptReady(eventData) {
                 if (recallText.trim()) {
                     const vecContent = `[小说原著相关片段·向量召回]\n${recallText}\n[/小说原著相关片段·向量召回]`;
                     doInject(`${EXT_NAME}_vec`, vecContent, vecPos, vecDepth, vecRole);
-                    niShowVecRecall(recallText);
+                    niShowVecRecall(recallText, {
+                        msgCount: recentMsgs.length,
+                        nodeTitle: curTbNode?.title || '',
+                        keywords: keywordTerms,
+                    });
                 }
             } catch (e) { console.warn('[NI] 向量召回失败:', e); }
         }
@@ -4563,7 +5057,33 @@ jQuery(async () => {
             if (page === 'char') renderCharacters({ force: true });
             // 切换到阶段页时强制刷新，确保向量化状态标签实时更新
             if (page === 'stage') niBuildStagesWithChunksIfNeeded();
+            // 注入一览：每次打开都按当前设置重新预览
+            if (page === 'inject') niInjRender();
         }
+    });
+
+    // 注入一览页：分栏切换 / 复制 / 展开收起 / 刷新 / 清空
+    $app.on('click', '#ni-pg-inject .ni-inj-tab', function() {
+        _niInjTab = this.dataset.injTab || 'upcoming';
+        niInjRender();
+    });
+    $app.on('click', '#ni-inj-expand', function() {
+        _niInjAllOpen = !_niInjAllOpen;
+        niInjRender();
+    });
+    $app.on('click', '#ni-inj-refresh', function() {
+        niInjRender();
+    });
+    $app.on('click', '#ni-inj-clear', function() {
+        if (!NI_INJ_REC.items.length && !NI_INJ_REC.recall && !NI_INJ_REC.input.length) return;
+        if (!confirm('清空本页面的注入记录？（只影响这里的显示，不影响任何设置和注入）')) return;
+        niInjClearRecords();
+    });
+    $app.on('click', '#ni-pg-inject .ni-inj-copy', function() {
+        const list = niInjGetTabList();
+        const it = list[Number(this.dataset.copy)];
+        const text = it ? (it.content ?? it.text ?? '') : '';
+        if (text) niInjCopyText(text);
     });
 
     // 剧情 tab
@@ -5501,6 +6021,7 @@ jQuery(document).ready(function () {
                     setExtensionPromptFn?.(slotKey, '', 1, 1, true, 0);
                     return false;
                 }
+                niInjRecAdd(slotKey, content, 1, 1, 0);
                 if (eventData?.chat && Array.isArray(eventData.chat)) {
                     niInsertIntoEventChat(eventData.chat, content, 1, 1, 0);
                     return false;
@@ -6627,6 +7148,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 ta.dispatchEvent(new Event('input', { bubbles: true }));
                 ta.focus();
             }
+            niInjRecInput(desc, { title: item.querySelector('.ni-infer-title')?.textContent?.trim() || '' });
         });
     }
 
