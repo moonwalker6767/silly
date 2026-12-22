@@ -61,13 +61,19 @@
         <div class="ni-api-panel" id="ni-clean-api">
           <div class="ni-api-profile-row" data-api-kind="clean">
             <i class="ti ti-address-book" title="API 方案管理：把下面填好的端点 / Key / 模型保存为方案"></i>
-            <span class="ni-api-profile-hint">清洗 API 方案：</span>
-            <select class="ni-api-profile-sel ni-api-profile-mgr-sel" aria-label="清洗 API 方案管理"></select>
-            <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存：下拉框选中了方案就覆盖它，没选中就新建一个"><i class="ti ti-device-floppy"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-save-as" title="另存为：把当前填写的端点 / Key / 模型存成一个新方案"><i class="ti ti-copy"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名下拉框选中的方案"><i class="ti ti-pencil"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除下拉框选中的方案（不影响输入框里已有的内容）"><i class="ti ti-trash"></i></button>
-            <span class="ni-api-profile-status" aria-live="polite"></span>
+            <div class="ni-api-profile-lines">
+              <div class="ni-api-profile-line">
+                <span class="ni-api-profile-hint">清洗 API 方案：</span>
+                <select class="ni-api-profile-sel ni-api-profile-mgr-sel" aria-label="清洗 API 方案管理"></select>
+              </div>
+              <div class="ni-api-profile-line ni-api-profile-actions">
+                <button type="button" class="ni-api-profile-btn ni-api-profile-save" title="保存：下拉框选中了方案就覆盖它，没选中就新建一个"><i class="ti ti-device-floppy"></i>保存</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-save-as" title="另存为：把当前填写的端点 / Key / 模型存成一个新方案"><i class="ti ti-copy"></i>另存为</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-rename" title="重命名下拉框选中的方案"><i class="ti ti-pencil"></i>重命名</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-delete" title="删除下拉框选中的方案（不影响输入框里已有的内容）"><i class="ti ti-trash"></i>删除</button>
+                <span class="ni-api-profile-status" aria-live="polite"></span>
+              </div>
+            </div>
           </div>
           <div class="ni-stream-timeout-row">
             <label class="ni-timeout-label" title="每分钟最多发送的 API 请求次数，超出后自动排队等待">
@@ -262,13 +268,19 @@
         <div class="ni-api-panel" id="ni-vec-api">
           <div class="ni-api-profile-row" data-api-kind="vec">
             <i class="ti ti-address-book" title="API 方案管理：把下面填好的端点 / Key / 模型保存为方案"></i>
-            <span class="ni-api-profile-hint">向量 API 方案：</span>
-            <select class="ni-api-profile-sel ni-api-profile-mgr-sel" aria-label="向量 API 方案管理"></select>
-            <button type="button" class="ni-icon-btn ni-api-profile-save" title="保存：下拉框选中了方案就覆盖它，没选中就新建一个"><i class="ti ti-device-floppy"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-save-as" title="另存为：把当前填写的端点 / Key / 模型存成一个新方案"><i class="ti ti-copy"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-rename" title="重命名下拉框选中的方案"><i class="ti ti-pencil"></i></button>
-            <button type="button" class="ni-icon-btn ni-api-profile-delete" title="删除下拉框选中的方案（不影响输入框里已有的内容）"><i class="ti ti-trash"></i></button>
-            <span class="ni-api-profile-status" aria-live="polite"></span>
+            <div class="ni-api-profile-lines">
+              <div class="ni-api-profile-line">
+                <span class="ni-api-profile-hint">向量 API 方案：</span>
+                <select class="ni-api-profile-sel ni-api-profile-mgr-sel" aria-label="向量 API 方案管理"></select>
+              </div>
+              <div class="ni-api-profile-line ni-api-profile-actions">
+                <button type="button" class="ni-api-profile-btn ni-api-profile-save" title="保存：下拉框选中了方案就覆盖它，没选中就新建一个"><i class="ti ti-device-floppy"></i>保存</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-save-as" title="另存为：把当前填写的端点 / Key / 模型存成一个新方案"><i class="ti ti-copy"></i>另存为</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-rename" title="重命名下拉框选中的方案"><i class="ti ti-pencil"></i>重命名</button>
+                <button type="button" class="ni-api-profile-btn ni-api-profile-delete" title="删除下拉框选中的方案（不影响输入框里已有的内容）"><i class="ti ti-trash"></i>删除</button>
+                <span class="ni-api-profile-status" aria-live="polite"></span>
+              </div>
+            </div>
           </div>
           <div style="display:flex;gap:8px;margin-bottom:8px">
             <div class="ni-field" style="margin-bottom:0;flex:1">
