@@ -4554,6 +4554,11 @@ select.ni-modal-input {
 }
 .ni-api-profile-row select:focus { border-color: var(--ni-primary-focus); }
 .ni-api-profile-row .ni-icon-btn { flex-shrink: 0; width: 28px; height: 28px; }
+#ni-app .ni-api-profile-row select.ni-api-profile-mgr-sel { flex: 1 1 150px; min-width: 90px; }
+.ni-api-profile-row .ni-api-profile-status {
+  flex: 0 1 auto; min-width: 0; font-size: 12px; font-weight: 600; line-height: 1.3;
+  color: var(--ni-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 
 /* ============================================================
    v1.2.1 可读性修正：醒目的开关、工具栏内的 API 方案下拉

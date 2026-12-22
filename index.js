@@ -258,7 +258,9 @@ const DEFAULT_SETTINGS = {
     vecUrl: 'https://api.openai.com/v1',
     vecModel: 'text-embedding-3-large',
     apiProfiles: [],      // [{id,name,cleanUrl,cleanKey,cleanModel,cleanStream,vecUrl,vecKey,vecModel}]
-    apiProfileId: '',
+    apiProfileId: '',     // 旧版共用选择，仅用于升级时继承
+    cleanApiProfileId: '', // 清洗（含文风）当前选用的方案
+    vecApiProfileId: '',   // 向量化当前选用的方案
     // 向量块注入设置
     injDepth: 4,
     vecInjPos: 1,   // 0=主提示后 1=聊天内 2=主提示前
@@ -802,95 +804,152 @@ function niApiProfiles() {
     return Array.isArray(cfg.apiProfiles) ? cfg.apiProfiles : [];
 }
 
+// 清洗和向量化各记各的方案选择，互不影响
+const NI_API_PROFILE_KIND_LABEL = { clean: '清洗', vec: '向量' };
+
+function niApiProfileIdKey(kind) {
+    return kind === 'vec' ? 'vecApiProfileId' : 'cleanApiProfileId';
+}
+
+// 这个方案里有没有保存过该用途的端点 / Key / 模型
+function niApiProfileHasKind(profile, kind) {
+    if (!profile) return false;
+    return (NI_API_PROFILE_FIELDS[kind] || []).some(k =>
+        k !== 'cleanStream' && typeof profile[k] === 'string' && profile[k].trim() !== '');
+}
+
+// 旧版本清洗和向量共用一个方案选择（apiProfileId），首次读取时让两边各自继承它
+function niCurrentApiProfileId(kind) {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const key = niApiProfileIdKey(kind);
+    if (cfg[key] === undefined) {
+        const legacy = cfg.apiProfileId || '';
+        cfg[key] = niApiProfileHasKind(niApiProfiles().find(p => p.id === legacy), kind) ? legacy : '';
+    }
+    return cfg[key] || '';
+}
+
 function niRenderApiProfileSelects() {
     const cfg = extension_settings[EXT_NAME] || {};
     const list = niApiProfiles();
-    if (cfg.apiProfileId && !list.some(p => p.id === cfg.apiProfileId)) cfg.apiProfileId = '';
     qa('.ni-api-profile-sel').forEach(sel => {
         const kind = sel.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean';
-        const html = ['<option value="">— 未使用方案 —</option>']
-            .concat(list.map(p => `<option value="${niEscAttr(p.id)}">${niEscHtml(p.name || '未命名')} · ${niEscHtml(kind === 'vec' ? (p.vecModel || '') : (p.cleanModel || ''))}</option>`))
+        const label = NI_API_PROFILE_KIND_LABEL[kind] || '清洗';
+        const modelKey = kind === 'vec' ? 'vecModel' : 'cleanModel';
+        const key = niApiProfileIdKey(kind);
+        // 各自的下拉只列出保存过本用途信息的方案
+        const usable = list.filter(p => niApiProfileHasKind(p, kind));
+        let cur = niCurrentApiProfileId(kind);
+        if (cur && !usable.some(p => p.id === cur)) cur = '';
+        cfg[key] = cur;
+        const emptyText = sel.classList.contains('ni-api-profile-mgr-sel') ? '— 未选用方案（保存时新建）—' : `— ${label} API 方案 —`;
+        sel.innerHTML = [`<option value="">${emptyText}</option>`]
+            .concat(usable.map(p => `<option value="${niEscAttr(p.id)}">${niEscHtml(p.name || '未命名')} · ${niEscHtml(p[modelKey] || '')}</option>`))
             .join('');
-        sel.innerHTML = html;
-        sel.value = cfg.apiProfileId || '';
+        sel.value = cur;
+        sel.title = usable.length
+            ? `切换${label} API 方案：只替换本用途的端点 / Key / 模型，不影响另一类 API`
+            : `还没有保存过${label} API 方案：在下方 API 设置里填好后点「保存」`;
     });
 }
 
-function niApplyApiProfile(id) {
+// 方案操作结果直接显示在按钮旁边，不弹窗打断
+function niApiProfileStatus(kind, text) {
+    qa(`.ni-api-profile-row[data-api-kind="${kind}"] .ni-api-profile-status`).forEach(el => { el.textContent = text || ''; });
+    clearTimeout(niApiProfileStatus._timer);
+    niApiProfileStatus._timer = setTimeout(() => {
+        qa('.ni-api-profile-status').forEach(el => { el.textContent = ''; });
+    }, 4000);
+}
+
+function niApplyApiProfile(kind, id) {
     const cfg = extension_settings[EXT_NAME] || {};
+    const key = niApiProfileIdKey(kind);
+    const label = NI_API_PROFILE_KIND_LABEL[kind] || '清洗';
     const profile = niApiProfiles().find(p => p.id === id);
+    cfg[key] = profile ? id : '';
     if (!profile) { niRenderApiProfileSelects(); return; }
     let touched = 0;
-    Object.entries(NI_API_PROFILE_INPUTS).forEach(([key, selector]) => {
-        const val = profile[key];
+    (NI_API_PROFILE_FIELDS[kind] || []).forEach(k => {
+        const val = profile[k];
         if (val === undefined || val === '') return;
-        const el = q(selector);
+        const el = q(NI_API_PROFILE_INPUTS[k]);
         if (!el) return;
-        if (key === 'cleanStream') el.checked = !!val; else el.value = val;
+        if (k === 'cleanStream') el.checked = !!val; else el.value = val;
         touched++;
     });
-    cfg.apiProfileId = id;
     niSaveSettings({ scheduleAutosave: false });
     niRenderApiProfileSelects();
-    const hint = q('#ni-vec-hint-text');
-    if (hint) hint.textContent = `已切换到方案「${profile.name || '未命名'}」`;
-    if (touched === 0) alert('该方案没有任何可用的端点 / Key / 模型。');
+    niApiProfileStatus(kind, touched
+        ? `已切换到${label}方案「${profile.name || '未命名'}」`
+        : `方案「${profile.name || '未命名'}」没有保存${label}用的端点 / Key / 模型`);
 }
 
-function niSaveApiProfile(kind) {
+function niSaveApiProfile(kind, { asNew = false } = {}) {
     const cfg = extension_settings[EXT_NAME] || {};
-    const list = niApiProfiles();
-    let profile = list.find(p => p.id === cfg.apiProfileId) || null;
-    if (!profile) {
-        const name = (prompt('给这套 API 方案起个名字，例如：官方 / 中转站 / 本地', 'API 方案') || '').trim();
+    const key = niApiProfileIdKey(kind);
+    const label = NI_API_PROFILE_KIND_LABEL[kind] || '清洗';
+    const fields = NI_API_PROFILE_FIELDS[kind] || [];
+    // 至少填了一项端点 / Key / 模型才允许保存，避免存出空方案
+    const filled = fields.some(k => k !== 'cleanStream' && (q(NI_API_PROFILE_INPUTS[k])?.value || '').trim() !== '');
+    if (!filled) { alert(`请先填写${label} API 的端点 / Key / 模型，再保存为方案。`); return; }
+    if (!Array.isArray(cfg.apiProfiles)) cfg.apiProfiles = [];
+    // 「另存为」总是新建；「保存」在下拉框选中了方案时覆盖它，否则新建
+    let profile = asNew ? null : cfg.apiProfiles.find(p => p.id === cfg[key]) || null;
+    const isNew = !profile;
+    if (isNew) {
+        const suggestion = (q(NI_API_PROFILE_INPUTS[kind === 'vec' ? 'vecModel' : 'cleanModel'])?.value || '').trim();
+        const name = (prompt(`给这套${label} API 起个名字，例如：官方 / 中转站 / 本地`, '新建 API 方案', suggestion) || '').trim();
         if (!name) return;
-        if (!Array.isArray(cfg.apiProfiles)) cfg.apiProfiles = [];
-        if (cfg.apiProfiles.length >= 8) { alert('最多保存 8 个方案。'); return; }
+        if (cfg.apiProfiles.length >= 20) { alert('最多保存 20 个方案。'); return; }
         profile = { id: `ap_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`, name };
         cfg.apiProfiles.push(profile);
-        cfg.apiProfileId = profile.id;
+        cfg[key] = profile.id;
     }
-    NI_API_PROFILE_FIELDS[kind] || [].forEach(key => {
-        const el = q(NI_API_PROFILE_INPUTS[key]);
+    fields.forEach(k => {
+        const el = q(NI_API_PROFILE_INPUTS[k]);
         if (!el) return;
-        profile[key] = key === 'cleanStream' ? !!el.checked : (el.value || '').trim();
+        profile[k] = k === 'cleanStream' ? !!el.checked : (el.value || '').trim();
     });
     niSaveSettings({ scheduleAutosave: false });
     niRenderApiProfileSelects();
-    alert(`已保存到方案「${profile.name}」。`);
+    niApiProfileStatus(kind, `已${isNew ? '新建并保存到' : '保存到'}${label}方案「${profile.name}」`);
 }
 
-function niRenameApiProfile() {
+function niRenameApiProfile(kind) {
     const cfg = extension_settings[EXT_NAME] || {};
-    const profile = niApiProfiles().find(p => p.id === cfg.apiProfileId);
-    if (!profile) { alert('请先在下拉框中选择一个方案。'); return; }
+    const profile = niApiProfiles().find(p => p.id === cfg[niApiProfileIdKey(kind)]);
+    if (!profile) { niApiProfileStatus(kind, '请先在下拉框中选择一个方案'); return; }
     const name = (prompt('新的方案名称', '重命名方案', profile.name) || '').trim();
     if (!name) return;
     profile.name = name;
     niSaveSettings({ scheduleAutosave: false });
     niRenderApiProfileSelects();
+    niApiProfileStatus(kind, `已重命名为「${name}」`);
 }
 
-function niDeleteApiProfile() {
+function niDeleteApiProfile(kind) {
     const cfg = extension_settings[EXT_NAME] || {};
-    const profile = niApiProfiles().find(p => p.id === cfg.apiProfileId);
-    if (!profile) { alert('请先在下拉框中选择一个方案。'); return; }
-    if (!confirm(`删除方案「${profile.name}」？当前输入框中的端点 / Key 不会被改动。`)) return;
+    const profile = niApiProfiles().find(p => p.id === cfg[niApiProfileIdKey(kind)]);
+    if (!profile) { niApiProfileStatus(kind, '请先在下拉框中选择一个方案'); return; }
+    if (!confirm(`删除方案「${profile.name}」？\n当前输入框里的端点 / Key 不会被改动。`)) return;
     cfg.apiProfiles = niApiProfiles().filter(p => p.id !== profile.id);
-    cfg.apiProfileId = '';
+    if (cfg.cleanApiProfileId === profile.id) cfg.cleanApiProfileId = '';
+    if (cfg.vecApiProfileId === profile.id) cfg.vecApiProfileId = '';
     niSaveSettings({ scheduleAutosave: false });
     niRenderApiProfileSelects();
+    niApiProfileStatus(kind, `已删除方案「${profile.name}」`);
 }
 
 function niBindApiProfileControls($root) {
     if (!$root) return;
     const $app = $root;
-    $app.on('change', '.ni-api-profile-sel', function() { niApplyApiProfile(this.value); });
-    $app.on('click', '.ni-api-profile-save', function() {
-        niSaveApiProfile(this.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean');
-    });
-    $app.on('click', '.ni-api-profile-rename', () => niRenameApiProfile());
-    $app.on('click', '.ni-api-profile-delete', () => niDeleteApiProfile());
+    const kindOf = el => el.closest('.ni-api-profile-row')?.dataset.apiKind || 'clean';
+    $app.on('change', '.ni-api-profile-sel', function() { niApplyApiProfile(kindOf(this), this.value); });
+    $app.on('click', '.ni-api-profile-save', function() { niSaveApiProfile(kindOf(this)); });
+    $app.on('click', '.ni-api-profile-save-as', function() { niSaveApiProfile(kindOf(this), { asNew: true }); });
+    $app.on('click', '.ni-api-profile-rename', function() { niRenameApiProfile(kindOf(this)); });
+    $app.on('click', '.ni-api-profile-delete', function() { niDeleteApiProfile(kindOf(this)); });
 }
 
 function niSaveSettings({ scheduleAutosave = true } = {}) {
