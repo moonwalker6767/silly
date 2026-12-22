@@ -1073,15 +1073,15 @@ function niInjCardHtml(it, idx, { status = 'injected' } = {}) {
     const esc = s => niEscHtml(String(s ?? ''));
     const isInput = it.target === NI_INJ_TARGET_INPUT;
     const statusBadge = status === 'pending'
-        ? '<span class="ni-inj-badge ni-inj-badge-pending">待发送 · 一次性</span>'
+        ? '<span class="ni-iv-badge ni-iv-badge-pending">待发送 · 一次性</span>'
         : status === 'planned'
             ? (it.once
-                ? '<span class="ni-inj-badge ni-inj-badge-planned">切换节点时才注入</span>'
-                : '<span class="ni-inj-badge ni-inj-badge-planned">每轮自动</span>')
-            : '<span class="ni-inj-badge ni-inj-badge-done">已发送</span>';
+                ? '<span class="ni-iv-badge ni-iv-badge-planned">切换节点时才注入</span>'
+                : '<span class="ni-iv-badge ni-iv-badge-planned">每轮自动</span>')
+            : '<span class="ni-iv-badge ni-iv-badge-done">已发送</span>';
     const targetBadge = isInput
-        ? '<span class="ni-inj-badge ni-inj-badge-target is-input"><i class="ti ti-keyboard"></i>输入栏</span>'
-        : '<span class="ni-inj-badge ni-inj-badge-target is-prompt"><i class="ti ti-message-2"></i>提示词</span>';
+        ? '<span class="ni-iv-badge ni-iv-badge-target is-input"><i class="ti ti-keyboard"></i>输入栏</span>'
+        : '<span class="ni-iv-badge ni-iv-badge-target is-prompt"><i class="ti ti-message-2"></i>提示词</span>';
     const metaParts = [
         isInput ? `填入时间 ${niInjFormatTime(it.at)}` : niInjFormatTarget(it),
         it.chars ? `${it.chars} 字` : '',
@@ -1089,19 +1089,19 @@ function niInjCardHtml(it, idx, { status = 'injected' } = {}) {
     ].filter(Boolean);
     const hasText = !!(it.content && it.content.trim());
     const body = hasText
-        ? `<details class="ni-inj-detail"${_niInjAllOpen ? ' open' : ''}><summary>查看全文</summary><pre class="ni-inj-pre">${esc(it.content)}</pre></details>`
-        : `<div class="ni-inj-nocontent">${esc(it.note || '发送后才会生成内容')}</div>`;
+        ? `<details class="ni-iv-detail"${_niInjAllOpen ? ' open' : ''}><summary>查看全文</summary><pre class="ni-iv-pre">${esc(it.content)}</pre></details>`
+        : `<div class="ni-iv-nocontent">${esc(it.note || '发送后才会生成内容')}</div>`;
     const pendingLook = status === 'pending' || (status === 'planned' && it.once);
-    return `<div class="ni-inj-card${pendingLook ? ' is-pending' : ''}" data-idx="${idx}">
-      <div class="ni-inj-card-head">
-        <span class="ni-inj-ico"><i class="ti ${it.icon || 'ti-code'}"></i></span>
-        <span class="ni-inj-name">${esc(it.title)}</span>
+    return `<div class="ni-iv-card${pendingLook ? ' is-pending' : ''}" data-idx="${idx}">
+      <div class="ni-iv-card-head">
+        <span class="ni-iv-ico"><i class="ti ${it.icon || 'ti-code'}"></i></span>
+        <span class="ni-iv-name">${esc(it.title)}</span>
         ${targetBadge}${statusBadge}
       </div>
-      <div class="ni-inj-card-meta">${metaParts.map(p => `<span>${esc(p)}</span>`).join('')}</div>
-      ${it.note && hasText ? `<div class="ni-inj-note">${esc(it.note)}</div>` : ''}
+      <div class="ni-iv-card-meta">${metaParts.map(p => `<span>${esc(p)}</span>`).join('')}</div>
+      ${it.note && hasText ? `<div class="ni-iv-note">${esc(it.note)}</div>` : ''}
       ${body}
-      ${hasText ? `<div class="ni-inj-actions"><button type="button" class="ni-inj-tool ni-inj-copy" data-copy="${idx}"><i class="ti ti-copy"></i>复制内容</button></div>` : ''}
+      ${hasText ? `<div class="ni-iv-actions"><button type="button" class="ni-iv-tool ni-iv-copy" data-copy="${idx}"><i class="ti ti-copy"></i>复制内容</button></div>` : ''}
     </div>`;
 }
 
@@ -1118,25 +1118,25 @@ function niInjRecallHtml(recall) {
         meta.nodeTitle ? `锚定当前节点「${meta.nodeTitle}」` : '',
         Array.isArray(meta.keywords) && meta.keywords.length ? `关键词：${meta.keywords.slice(0, 8).join('、')}` : '',
     ].filter(Boolean);
-    const items = recall.items.map((item, i) => `<div class="ni-inj-card" data-idx="${i}">
-      <div class="ni-inj-card-head">
-        <span class="ni-inj-ico ni-inj-ico-vec"><i class="ti ti-search"></i></span>
-        <span class="ni-inj-name">${esc(item.title)}</span>
-        <span class="ni-inj-badge ni-inj-badge-target is-vec"><i class="ti ti-message-2"></i>已注入提示词</span>
+    const items = recall.items.map((item, i) => `<div class="ni-iv-card" data-idx="${i}">
+      <div class="ni-iv-card-head">
+        <span class="ni-iv-ico ni-iv-ico-vec"><i class="ti ti-search"></i></span>
+        <span class="ni-iv-name">${esc(item.title)}</span>
+        <span class="ni-iv-badge ni-iv-badge-target is-vec"><i class="ti ti-message-2"></i>已注入提示词</span>
       </div>
-      <details class="ni-inj-detail"${_niInjAllOpen || recall.items.length <= 3 ? ' open' : ''}><summary>查看全文</summary><pre class="ni-inj-pre">${esc(item.text)}</pre></details>
-      <div class="ni-inj-actions"><button type="button" class="ni-inj-tool ni-inj-copy" data-copy="${i}"><i class="ti ti-copy"></i>复制内容</button></div>
+      <details class="ni-iv-detail"${_niInjAllOpen || recall.items.length <= 3 ? ' open' : ''}><summary>查看全文</summary><pre class="ni-iv-pre">${esc(item.text)}</pre></details>
+      <div class="ni-iv-actions"><button type="button" class="ni-iv-tool ni-iv-copy" data-copy="${i}"><i class="ti ti-copy"></i>复制内容</button></div>
     </div>`).join('');
-    return `<div class="ni-inj-recall-meta">
-        <div class="ni-inj-recall-stats">${metaParts.map(p => `<span>${esc(p)}</span>`).join('<i class="ni-inj-dot">·</i>')}</div>
-        ${queryParts.length ? `<div class="ni-inj-recall-query">${queryParts.map(esc).join('；')}</div>` : ''}
-      </div>${items || '<div class="ni-inj-empty">本轮没有召回任何片段。</div>'}`;
+    return `<div class="ni-iv-recall-meta">
+        <div class="ni-iv-recall-stats">${metaParts.map(p => `<span>${esc(p)}</span>`).join('<i class="ni-iv-dot">·</i>')}</div>
+        ${queryParts.length ? `<div class="ni-iv-recall-query">${queryParts.map(esc).join('；')}</div>` : ''}
+      </div>${items || '<div class="ni-iv-empty">本轮没有召回任何片段。</div>'}`;
 }
 
 function niInjRender() {
     const page = q('#ni-pg-inject');
     if (!page) return;
-    const body = q('#ni-inj-body');
+    const body = q('#ni-iv-body');
     if (!body) return;
     const cfg = extension_settings[EXT_NAME] || {};
     const preview = niInjBuildPreview();
@@ -1144,23 +1144,23 @@ function niInjRender() {
     const pendingCount = preview.disabled ? 0 : preview.list.filter(it => it.status === 'pending').length;
     const plannedCount = preview.disabled ? 0 : preview.list.filter(it => it.status === 'planned').length;
 
-    const stats = q('#ni-inj-stats');
+    const stats = q('#ni-iv-stats');
     if (stats) {
         const rec = NI_INJ_REC.recall;
         stats.innerHTML = (cfg.pluginEnabled === false
-            ? '<span class="ni-inj-stat is-warn"><i class="ti ti-power"></i>插件总开关已关闭，不会注入任何内容</span>'
+            ? '<span class="ni-iv-stat is-warn"><i class="ti ti-power"></i>插件总开关已关闭，不会注入任何内容</span>'
             : [
-                `<span class="ni-inj-stat"><i class="ti ti-send"></i>上一轮已注入 <b>${injected.length}</b> 项</span>`,
-                `<span class="ni-inj-stat"><i class="ti ti-clock-hour-4"></i>下一轮：待发送 <b>${pendingCount}</b> 项 · 每轮自动 <b>${plannedCount}</b> 项</span>`,
-                `<span class="ni-inj-stat"><i class="ti ti-search"></i>向量召回 <b>${rec ? rec.items.length : 0}</b> 条</span>`,
-                `<span class="ni-inj-stat"><i class="ti ti-keyboard"></i>输入栏 <b>${NI_INJ_REC.input.length}</b> 次</span>`,
+                `<span class="ni-iv-stat"><i class="ti ti-send"></i>上一轮已注入 <b>${injected.length}</b> 项</span>`,
+                `<span class="ni-iv-stat"><i class="ti ti-clock-hour-4"></i>下一轮：待发送 <b>${pendingCount}</b> 项 · 每轮自动 <b>${plannedCount}</b> 项</span>`,
+                `<span class="ni-iv-stat"><i class="ti ti-search"></i>向量召回 <b>${rec ? rec.items.length : 0}</b> 条</span>`,
+                `<span class="ni-iv-stat"><i class="ti ti-keyboard"></i>输入栏 <b>${NI_INJ_REC.input.length}</b> 次</span>`,
             ].join(''))
-            + (NI_INJ_REC.when ? `<span class="ni-inj-stat ni-inj-stat-time"><i class="ti ti-history"></i>第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)}</span>` : '');
+            + (NI_INJ_REC.when ? `<span class="ni-iv-stat ni-iv-stat-time"><i class="ti ti-history"></i>第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)}</span>` : '');
     }
-    qa('#ni-pg-inject .ni-inj-tab').forEach(tab => {
+    qa('#ni-pg-inject .ni-iv-tab').forEach(tab => {
         const name = tab.dataset.injTab;
         tab.classList.toggle('on', name === _niInjTab);
-        const n = tab.querySelector('.ni-inj-tab-n');
+        const n = tab.querySelector('.ni-iv-tab-n');
         if (!n) return;
         const count = name === 'upcoming' ? (preview.disabled ? 0 : preview.list.length)
             : name === 'injected' ? injected.length
@@ -1173,38 +1173,38 @@ function niInjRender() {
     let html = '';
     if (_niInjTab === 'upcoming') {
         if (preview.disabled) {
-            html = '<div class="ni-inj-empty"><i class="ti ti-power"></i>插件总开关已关闭，下一轮不会注入任何内容。</div>';
+            html = '<div class="ni-iv-empty"><i class="ti ti-power"></i>插件总开关已关闭，下一轮不会注入任何内容。</div>';
         } else if (!preview.list.length) {
-            html = '<div class="ni-inj-empty"><i class="ti ti-send"></i>下一轮没有需要注入的内容。<br>在「处理」页完成清洗 / 向量化，或在角色、世界、文风、偏差模块填好资料后，这里会列出它们。</div>';
+            html = '<div class="ni-iv-empty"><i class="ti ti-send"></i>下一轮没有需要注入的内容。<br>在「处理」页完成清洗 / 向量化，或在角色、世界、文风、偏差模块填好资料后，这里会列出它们。</div>';
         } else {
             const pending = preview.list.filter(it => it.status === 'pending');
             const planned = preview.list.filter(it => it.status === 'planned');
             html = (pending.length
-                ? `<div class="ni-inj-sec">已排队 · 下次发送时注入一次</div>${pending.map((it, i) => niInjCardHtml(it, preview.list.indexOf(it), { status: 'pending' })).join('')}`
+                ? `<div class="ni-iv-sec">已排队 · 下次发送时注入一次</div>${pending.map((it, i) => niInjCardHtml(it, preview.list.indexOf(it), { status: 'pending' })).join('')}`
                 : '')
                 + (planned.length
-                    ? `<div class="ni-inj-sec">每轮自动注入</div>${planned.map(it => niInjCardHtml(it, preview.list.indexOf(it), { status: 'planned' })).join('')}`
+                    ? `<div class="ni-iv-sec">每轮自动注入</div>${planned.map(it => niInjCardHtml(it, preview.list.indexOf(it), { status: 'planned' })).join('')}`
                     : '');
         }
     } else if (_niInjTab === 'injected') {
         html = injected.length
-            ? `<div class="ni-inj-sec">第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)} 实际发给模型的内容（已替换用户代入名称）</div>${injected.map((it, i) => niInjCardHtml(it, i)).join('')}`
-            : '<div class="ni-inj-empty"><i class="ti ti-history"></i>这个页面还没有发送过消息。<br>发送一条消息后，这里会逐项列出实际注入提示词的内容。</div>';
+            ? `<div class="ni-iv-sec">第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)} 实际发给模型的内容（已替换用户代入名称）</div>${injected.map((it, i) => niInjCardHtml(it, i)).join('')}`
+            : '<div class="ni-iv-empty"><i class="ti ti-history"></i>这个页面还没有发送过消息。<br>发送一条消息后，这里会逐项列出实际注入提示词的内容。</div>';
     } else if (_niInjTab === 'recall') {
         html = NI_INJ_REC.recall
             ? niInjRecallHtml(NI_INJ_REC.recall)
-            : '<div class="ni-inj-empty"><i class="ti ti-search"></i>还没有向量召回记录。<br>完成向量化并发送一条消息后，这里会按条列出召回的原著片段。</div>';
+            : '<div class="ni-iv-empty"><i class="ti ti-search"></i>还没有向量召回记录。<br>完成向量化并发送一条消息后，这里会按条列出召回的原著片段。</div>';
     } else {
         html = NI_INJ_REC.input.length
-            ? `<div class="ni-inj-sec">从留台单填进输入栏的内容（不会被自动发送）</div>${NI_INJ_REC.input.map((it, i) => niInjCardHtml({
+            ? `<div class="ni-iv-sec">从留台单填进输入栏的内容（不会被自动发送）</div>${NI_INJ_REC.input.map((it, i) => niInjCardHtml({
                 ...it, target: NI_INJ_TARGET_INPUT, icon: 'ti-keyboard', source: '留台单 → 推演结果', pos: 0, depth: 0, role: 1,
             }, i)).join('')}`
-            : '<div class="ni-inj-empty"><i class="ti ti-keyboard"></i>还没有往输入栏填过内容。<br>留台单「推演」出来的条目，点一下就会填进输入栏，由你决定是否发送。</div>';
+            : '<div class="ni-iv-empty"><i class="ti ti-keyboard"></i>还没有往输入栏填过内容。<br>留台单「推演」出来的条目，点一下就会填进输入栏，由你决定是否发送。</div>';
     }
     body.innerHTML = html;
-    const expandBtn = q('#ni-inj-expand');
+    const expandBtn = q('#ni-iv-expand');
     if (expandBtn) {
-        const details = body.querySelectorAll('details.ni-inj-detail');
+        const details = body.querySelectorAll('details.ni-iv-detail');
         expandBtn.hidden = !details.length;
         const lbl = expandBtn.querySelector('span');
         if (lbl) lbl.textContent = _niInjAllOpen ? '全部收起' : '全部展开';
@@ -1241,7 +1241,7 @@ function niInjCopyFallback(text) {
 
 function niInjCopyText(text) {
     const done = () => {
-        const toast = q('#ni-inj-toast');
+        const toast = q('#ni-iv-toast');
         if (!toast) return;
         toast.textContent = '已复制';
         toast.classList.add('show');
@@ -5063,23 +5063,23 @@ jQuery(async () => {
     });
 
     // 注入一览页：分栏切换 / 复制 / 展开收起 / 刷新 / 清空
-    $app.on('click', '#ni-pg-inject .ni-inj-tab', function() {
+    $app.on('click', '#ni-pg-inject .ni-iv-tab', function() {
         _niInjTab = this.dataset.injTab || 'upcoming';
         niInjRender();
     });
-    $app.on('click', '#ni-inj-expand', function() {
+    $app.on('click', '#ni-iv-expand', function() {
         _niInjAllOpen = !_niInjAllOpen;
         niInjRender();
     });
-    $app.on('click', '#ni-inj-refresh', function() {
+    $app.on('click', '#ni-iv-refresh', function() {
         niInjRender();
     });
-    $app.on('click', '#ni-inj-clear', function() {
+    $app.on('click', '#ni-iv-clear', function() {
         if (!NI_INJ_REC.items.length && !NI_INJ_REC.recall && !NI_INJ_REC.input.length) return;
         if (!confirm('清空本页面的注入记录？（只影响这里的显示，不影响任何设置和注入）')) return;
         niInjClearRecords();
     });
-    $app.on('click', '#ni-pg-inject .ni-inj-copy', function() {
+    $app.on('click', '#ni-pg-inject .ni-iv-copy', function() {
         const list = niInjGetTabList();
         const it = list[Number(this.dataset.copy)];
         const text = it ? (it.content ?? it.text ?? '') : '';

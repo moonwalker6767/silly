@@ -1371,28 +1371,28 @@
 
   <!-- ══ 注入一览：已注入 / 即将注入 / 向量召回 / 输入栏 ══-->
   <div class="ni-page" id="ni-pg-inject">
-    <div class="ni-inj-head">
-      <div class="ni-inj-title"><i class="ti ti-eye"></i>注入一览</div>
-      <div class="ni-inj-sub">每一轮真正发给模型的内容、下一轮将要注入的内容，以及向量召回的原著片段</div>
+    <div class="ni-iv-head">
+      <div class="ni-iv-title"><i class="ti ti-eye"></i>注入一览</div>
+      <div class="ni-iv-sub">每一轮真正发给模型的内容、下一轮将要注入的内容，以及向量召回的原著片段</div>
     </div>
-    <div class="ni-inj-legend">
-      <div class="ni-inj-legend-row"><i class="ti ti-message-2"></i><span><b>提示词</b>：随请求直接发给模型，输入栏里看不到，也改不了。</span></div>
-      <div class="ni-inj-legend-row is-input"><i class="ti ti-keyboard"></i><span><b>输入栏</b>：填进发送框，由你决定要不要发、怎么改。</span></div>
-      <div class="ni-inj-legend-row ni-inj-legend-tip"><i class="ti ti-bookmark"></i><span>留台单：「选取条目注入」→ <b>提示词</b>（下一轮发一次）；点「推演」里的条目 → <b>输入栏</b>。</span></div>
+    <div class="ni-iv-legend">
+      <div class="ni-iv-legend-row"><i class="ti ti-message-2"></i><span><b>提示词</b>：随请求直接发给模型，输入栏里看不到，也改不了。</span></div>
+      <div class="ni-iv-legend-row is-input"><i class="ti ti-keyboard"></i><span><b>输入栏</b>：填进发送框，由你决定要不要发、怎么改。</span></div>
+      <div class="ni-iv-legend-row ni-iv-legend-tip"><i class="ti ti-bookmark"></i><span>留台单：「选取条目注入」→ <b>提示词</b>（下一轮发一次）；点「推演」里的条目 → <b>输入栏</b>。</span></div>
     </div>
-    <div class="ni-inj-stats" id="ni-inj-stats"></div>
-    <div class="ni-inj-toolbar">
-      <button type="button" class="ni-inj-tab on" data-inj-tab="upcoming"><i class="ti ti-clock-hour-4"></i>即将注入<span class="ni-inj-tab-n" hidden></span></button>
-      <button type="button" class="ni-inj-tab" data-inj-tab="injected"><i class="ti ti-send"></i>已注入<span class="ni-inj-tab-n" hidden></span></button>
-      <button type="button" class="ni-inj-tab" data-inj-tab="recall"><i class="ti ti-search"></i>向量召回<span class="ni-inj-tab-n" hidden></span></button>
-      <button type="button" class="ni-inj-tab" data-inj-tab="input"><i class="ti ti-keyboard"></i>输入栏<span class="ni-inj-tab-n" hidden></span></button>
-      <span class="ni-inj-spacer"></span>
-      <button type="button" class="ni-inj-tool" id="ni-inj-expand" title="展开或收起全部内容" hidden><i class="ti ti-chevrons-down"></i><span>全部展开</span></button>
-      <button type="button" class="ni-inj-tool ni-inj-icon" id="ni-inj-refresh" title="刷新"><i class="ti ti-refresh"></i></button>
-      <button type="button" class="ni-inj-tool ni-inj-icon ni-inj-clear" id="ni-inj-clear" title="清空记录"><i class="ti ti-trash"></i></button>
+    <div class="ni-iv-stats" id="ni-iv-stats"></div>
+    <div class="ni-iv-toolbar">
+      <button type="button" class="ni-iv-tab on" data-inj-tab="upcoming"><i class="ti ti-clock-hour-4"></i>即将注入<span class="ni-iv-tab-n" hidden></span></button>
+      <button type="button" class="ni-iv-tab" data-inj-tab="injected"><i class="ti ti-send"></i>已注入<span class="ni-iv-tab-n" hidden></span></button>
+      <button type="button" class="ni-iv-tab" data-inj-tab="recall"><i class="ti ti-search"></i>向量召回<span class="ni-iv-tab-n" hidden></span></button>
+      <button type="button" class="ni-iv-tab" data-inj-tab="input"><i class="ti ti-keyboard"></i>输入栏<span class="ni-iv-tab-n" hidden></span></button>
+      <span class="ni-iv-spacer"></span>
+      <button type="button" class="ni-iv-tool" id="ni-iv-expand" title="展开或收起全部内容" hidden><i class="ti ti-chevrons-down"></i><span>全部展开</span></button>
+      <button type="button" class="ni-iv-tool ni-iv-icon" id="ni-iv-refresh" title="刷新"><i class="ti ti-refresh"></i></button>
+      <button type="button" class="ni-iv-tool ni-iv-icon ni-iv-clear" id="ni-iv-clear" title="清空记录"><i class="ti ti-trash"></i></button>
     </div>
-    <div class="ni-inj-body" id="ni-inj-body"></div>
-    <div class="ni-inj-toast" id="ni-inj-toast">已复制</div>
+    <div class="ni-iv-body" id="ni-iv-body"></div>
+    <div class="ni-iv-toast" id="ni-iv-toast">已复制</div>
   </div>
 
   <!-- Bottom Nav-->
