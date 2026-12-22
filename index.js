@@ -78,6 +78,7 @@ import {
 
 import {
     NI_DEV_CURRENT_TEXT_LIMIT,
+    NI_DEV_INJECTION_MAX_TOKENS_DEFAULT,
     NI_DEV_RECALL_TEXT_LIMIT,
     NI_PLOT_PAGE_SIZE_DEFAULT,
     NI_STAGE_SLOT_PAGE_SIZE_DEFAULT,
@@ -91,6 +92,7 @@ import {
     mergeCharacters,
     niComparePlotOrder,
     niBuildDeviationGuideFromSections,
+    niBuildDeviationInjectionGuide,
     niBuildDeviationFactsContext,
     niBuildDeviationFactsText,
     niBuildDeviationSectionsFromAnalysis,
@@ -292,6 +294,7 @@ const DEFAULT_SETTINGS = {
     devInjPos: 2,    // 默认主提示前，作为分支现实约束
     devInjDepth: 0,
     devInjRole: 0,
+    devInjMaxTokens: NI_DEV_INJECTION_MAX_TOKENS_DEFAULT, // 偏差注入单轮上限（约 1 token = 1.5 字）
     devAutoUpdateEnabled: false,
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
@@ -825,7 +828,7 @@ function niInjCountChars(text) {
     return String(text || '').replace(/\s/g, '').length;
 }
 
-function niInjRecAdd(key, content, pos, depth, role) {
+function niInjRecAdd(key, content, pos, depth, role, extra = {}) {
     const text = String(content || '');
     if (!text.trim()) return;
     const rec = niInjRecBeginTurn();
@@ -842,6 +845,9 @@ function niInjRecAdd(key, content, pos, depth, role) {
         role: Number(role),
         chars: niInjCountChars(text),
         content: text,
+        note: extra.note || '',
+        tokens: Number(extra.tokens) || 0,
+        tokenBudget: Number(extra.tokenBudget) || 0,
     };
     const idx = rec.items.findIndex(it => it.key === key);
     if (idx >= 0) rec.items[idx] = item;
@@ -942,6 +948,33 @@ function niInjBuildCharInjection(cfg) {
     });
 }
 
+const NI_DEV_INJ_OPEN = '[当前剧情偏差约束]\n';
+const NI_DEV_INJ_CLOSE = '\n[/当前剧情偏差约束]';
+
+/**
+ * 偏差注入的唯一出口：读取当前偏差分区，按单轮 Token 上限组装正文并包上外层标签。
+ * 返回 null 表示当前没有偏差内容；实际注入与「即将注入」预览都走这里，保证看到的就是要发的。
+ */
+function niPlanDeviationInjection(cfg = {}) {
+    const fullText = String(niGetDeviationGuideText({ preferUI: true }) || '').trim();
+    if (!fullText) return null;
+    const sections = niGetDeviationSections({ preferUI: true });
+    const maxTokens = niNormalizeRawInjectionMaxTokens(
+        cfg.devInjMaxTokens ?? DEFAULT_SETTINGS.devInjMaxTokens,
+        DEFAULT_SETTINGS.devInjMaxTokens,
+    );
+    const plan = niBuildDeviationInjectionGuide(sections, {
+        maxTokens,
+        overheadChars: NI_DEV_INJ_OPEN.length + NI_DEV_INJ_CLOSE.length,
+    });
+    return {
+        ...plan,
+        fullText,
+        maxTokens,
+        wrapped: plan.text ? `${NI_DEV_INJ_OPEN}${plan.text}${NI_DEV_INJ_CLOSE}` : '',
+    };
+}
+
 /** 下一轮将要注入的内容预览（只读，不产生任何副作用）。 */
 function niInjBuildPreview() {
     const cfg = extension_settings[EXT_NAME] || {};
@@ -959,6 +992,7 @@ function niInjBuildPreview() {
             chars: niInjCountChars(text),
             content: text,
         });
+        return list[list.length - 1];
     };
 
     const tbOn = !!cfg.transBookMode;
@@ -1020,10 +1054,13 @@ function niInjBuildPreview() {
         push(`${EXT_NAME}_world`, worldContent,
             cfg.worldInjPos ?? DEFAULT_SETTINGS.worldInjPos, cfg.worldInjDepth ?? DEFAULT_SETTINGS.worldInjDepth, cfg.worldInjRole ?? DEFAULT_SETTINGS.worldInjRole);
     }
-    const deviationGuide = safe(() => niGetDeviationGuideText({ preferUI: true }).trim()) || '';
-    if (deviationGuide) {
-        push(`${EXT_NAME}_dev`, `[当前剧情偏差约束]\n${deviationGuide}\n[/当前剧情偏差约束]`,
-            cfg.devInjPos ?? DEFAULT_SETTINGS.devInjPos, cfg.devInjDepth ?? DEFAULT_SETTINGS.devInjDepth, cfg.devInjRole ?? DEFAULT_SETTINGS.devInjRole);
+    const devPlan = safe(() => niPlanDeviationInjection(cfg));
+    if (devPlan?.wrapped) {
+        const devItem = push(`${EXT_NAME}_dev`, devPlan.wrapped,
+            cfg.devInjPos ?? DEFAULT_SETTINGS.devInjPos, cfg.devInjDepth ?? DEFAULT_SETTINGS.devInjDepth, cfg.devInjRole ?? DEFAULT_SETTINGS.devInjRole,
+            devPlan.truncated ? devPlan.note : '');
+        devItem.tokens = devPlan.estimatedTokens;
+        devItem.tokenBudget = devPlan.maxTokens;
     }
     const styleIsDirect = cfg.styleSourceMode === 'direct';
     const styleExtGuide = styleIsDirect ? '' : (safe(() => (q('#ni-style-result')?.value || S.styleGuide || '').trim()) || '');
@@ -1085,6 +1122,7 @@ function niInjCardHtml(it, idx, { status = 'injected' } = {}) {
     const metaParts = [
         isInput ? `填入时间 ${niInjFormatTime(it.at)}` : niInjFormatTarget(it),
         it.chars ? `${it.chars} 字` : '',
+        it.tokens ? `约 ${Number(it.tokens).toLocaleString()} Token${it.tokenBudget ? ` · 上限 ${Number(it.tokenBudget).toLocaleString()}` : ''}` : '',
         it.source || '',
     ].filter(Boolean);
     const hasText = !!(it.content && it.content.trim());
@@ -1483,6 +1521,10 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devInjPos   = niCfgInt('#ni-dev-inj-pos', DEFAULT_SETTINGS.devInjPos);
     cfg.devInjDepth = niCfgInt('#ni-dev-inj-depth', DEFAULT_SETTINGS.devInjDepth);
     cfg.devInjRole  = niCfgInt('#ni-dev-inj-role', DEFAULT_SETTINGS.devInjRole);
+    cfg.devInjMaxTokens = niNormalizeRawInjectionMaxTokens(
+        q('#ni-dev-inj-max-tokens')?.value ?? cfg.devInjMaxTokens,
+        DEFAULT_SETTINGS.devInjMaxTokens,
+    );
     cfg.devAutoUpdateEnabled = q('#ni-dev-auto-enabled')?.checked ?? (cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
@@ -1554,6 +1596,7 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
 
     saveSettingsDebounced();
     if (scheduleAutosave) niAutosave?.schedule();
+    niInjRenderSoon();
 }
 
 // ============================================================
@@ -1887,6 +1930,7 @@ function syncSettingsToUI() {
     sv('#ni-dev-inj-pos', cfg.devInjPos  ?? DEFAULT_SETTINGS.devInjPos);
     sv('#ni-dev-inj-depth',cfg.devInjDepth?? DEFAULT_SETTINGS.devInjDepth);
     sv('#ni-dev-inj-role',cfg.devInjRole ?? DEFAULT_SETTINGS.devInjRole);
+    sv('#ni-dev-inj-max-tokens', niNormalizeRawInjectionMaxTokens(cfg.devInjMaxTokens ?? DEFAULT_SETTINGS.devInjMaxTokens, DEFAULT_SETTINGS.devInjMaxTokens));
     sv('#ni-dev-auto-every', niBoundIntValue(cfg.devAutoUpdateEvery, DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999));
     sv('#ni-dev-manual-msg-count', cfg.devManualMsgCount ?? DEFAULT_SETTINGS.devManualMsgCount);
     const devAutoEl = q('#ni-dev-auto-enabled');
@@ -4208,7 +4252,7 @@ async function onPromptReady(eventData) {
     function doInject(key, content, pos, depth, role, opts = {}) {
         if (opts.applyUserSub !== false) content = niApplyUserSubstitution(content);
         if (!content.trim()) return;
-        niInjRecAdd(key, content, pos, depth, role);
+        niInjRecAdd(key, content, pos, depth, role, { note: opts.note, tokens: opts.tokens, tokenBudget: opts.tokenBudget });
         if (eventData?.chat && Array.isArray(eventData.chat)) {
             niInsertIntoEventChat(eventData.chat, content, pos, depth, role);
         } else if (setExtensionPrompt) {
@@ -4395,13 +4439,17 @@ async function onPromptReady(eventData) {
     }
 
     // ── 偏差注入 ──
-    const deviationGuide = niGetDeviationGuideText({ preferUI: true }).trim();
-    if (deviationGuide) {
-        S.deviationGuide = deviationGuide;
+    const devPlan = niPlanDeviationInjection(cfg);
+    if (devPlan?.wrapped) {
+        S.deviationGuide = devPlan.fullText;
         const devPos   = cfg.devInjPos   ?? DEFAULT_SETTINGS.devInjPos;
         const devDepth = cfg.devInjDepth ?? DEFAULT_SETTINGS.devInjDepth;
         const devRole  = cfg.devInjRole  ?? DEFAULT_SETTINGS.devInjRole;
-        doInject(`${EXT_NAME}_dev`, `[当前剧情偏差约束]\n${deviationGuide}\n[/当前剧情偏差约束]`, devPos, devDepth, devRole);
+        doInject(`${EXT_NAME}_dev`, devPlan.wrapped, devPos, devDepth, devRole, {
+            note: devPlan.truncated ? devPlan.note : '',
+            tokens: devPlan.estimatedTokens,
+            tokenBudget: devPlan.maxTokens,
+        });
     }
 
     // ── 文风注入 ──
@@ -4912,7 +4960,7 @@ jQuery(async () => {
         const chevron = document.querySelector('#ni-inj-toggle .ni-inj-chevron');
         if (chevron) chevron.style.transform = isOpen ? '' : 'rotate(180deg)';
     });
-    $app.on('input change', '#ni-inj-depth, #ni-recall-topk, #ni-recall-thresh, #ni-vec-msg-tag, #ni-vec-msg-count, #ni-vec-inj-pos, #ni-vec-inj-role, #ni-char-inj-pos, #ni-char-inj-depth, #ni-char-inj-role, #ni-plot-inj-pos, #ni-plot-inj-depth, #ni-plot-inj-role, #ni-plot-inj-max-tokens, #ni-dev-inj-pos, #ni-dev-inj-depth, #ni-dev-inj-role, #ni-global-head-inj-pos, #ni-global-head-inj-depth, #ni-global-head-inj-role, #ni-global-tail-inj-pos, #ni-global-tail-inj-depth, #ni-global-tail-inj-role', () => niSaveSettings());
+    $app.on('input change', '#ni-inj-depth, #ni-recall-topk, #ni-recall-thresh, #ni-vec-msg-tag, #ni-vec-msg-count, #ni-vec-inj-pos, #ni-vec-inj-role, #ni-char-inj-pos, #ni-char-inj-depth, #ni-char-inj-role, #ni-plot-inj-pos, #ni-plot-inj-depth, #ni-plot-inj-role, #ni-plot-inj-max-tokens, #ni-dev-inj-pos, #ni-dev-inj-depth, #ni-dev-inj-role, #ni-dev-inj-max-tokens, #ni-global-head-inj-pos, #ni-global-head-inj-depth, #ni-global-head-inj-role, #ni-global-tail-inj-pos, #ni-global-tail-inj-depth, #ni-global-tail-inj-role', () => niSaveSettings());
     $app.on('input change', '#ni-plot-inj-max-tokens', () => niUpdateStageInjectionBudgetNote());
     $app.on('input change', '#ni-raw-inj-mode', async function() {
         const cfg = extension_settings[EXT_NAME] || {};

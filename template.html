@@ -432,6 +432,12 @@
                 <option value="1">用户</option>
                 <option value="2">助手</option>
               </select>
+              <div class="ni-inj-extra">
+                <label class="ni-inj-extra-field">
+                  <span class="ni-inj-extra-label">单轮最多 Token <i class="ti ti-info-circle" title="偏差注入每次发送时的总上限（含外层标签，约 1 Token = 1.5 字）。超出后先保留「当前偏差约束」，再从最新的事实往回保留「已改变事实」，剩余预算给「仍保留的原著事实」；省略的条数会写在注入正文末尾，「注入」页也会提示。"></i></span>
+                  <input type="number" id="ni-dev-inj-max-tokens" value="1500" min="256" max="200000" step="100">
+                </label>
+              </div>
             </div>
 
             <div class="ni-inj-item">
