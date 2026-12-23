@@ -2099,11 +2099,11 @@ function niRenderPlayModeUI() {
     const mode = niNormalizePlayMode(cfg.playMode ?? DEFAULT_SETTINGS.playMode);
     const sel = q('#ni-play-mode');
     if (sel) {
-        if (!sel.options.length) {
-            sel.innerHTML = niGetPlayModeOptions()
-                .map(o => `<option value="${niEscHtml(o.id)}">${niEscHtml(o.label)}</option>`)
-                .join('');
-        }
+        // 每次都重建选项：模板里可能预置了占位 option，导致旧逻辑永远不填充其余模式
+        const optHtml = niGetPlayModeOptions()
+            .map(o => `<option value="${niEscHtml(o.id)}">${niEscHtml(o.label)}</option>`)
+            .join('');
+        if (sel.innerHTML !== optHtml) sel.innerHTML = optHtml;
         if (sel.value !== mode) sel.value = mode;
     }
     const meta = niGetPlayModeMeta(mode) || {};
@@ -6451,7 +6451,7 @@ jQuery(document).ready(function () {
     const $app = typeof $ !== 'undefined' ? $(document.getElementById('ni-app') || document) : null;
     if ($app) {
         $app.on('click', '.ni-nav-btn[data-page="plot"], .ni-nav-btn[data-page="settings"]', () => {
-            setTimeout(() => niTbInitSettingsUI(), 50);
+            setTimeout(() => { niTbInitSettingsUI(); niRenderPlayModeUI(); }, 50);
         });
     }
     setTimeout(() => niTbInitSettingsUI(), 100);
