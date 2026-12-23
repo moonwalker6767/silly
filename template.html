@@ -654,6 +654,23 @@
               ② 明显晚于当前节点的后续段落会被裁掉，减少剧透和剧情抢跑；不会重新向量化，也不会修改原文数据。
             </div>
           </div>
+          <div class="ni-field" style="margin-top:10px;margin-bottom:0">
+            <div style="display:flex;align-items:center;justify-content:space-between">
+              <label style="display:flex;align-items:center;gap:5px">
+                <i class="ti ti-shield-lock" style="font-size:12px"></i>防剧透硬闸门
+                <span style="font-size:10px;color:var(--color-text-secondary);font-weight:400">默认开 · 按当前节点划线</span>
+              </label>
+              <label class="ni-toggle-wrap">
+                <input type="checkbox" id="ni-tb-spoiler-gate" checked>
+                <span class="ni-cfg-chk"><i class="ti ti-check"></i></span>
+              </label>
+            </div>
+            <div style="font-size:11px;color:var(--color-text-secondary);margin-top:6px;line-height:1.6">
+              ① 开启后，穿书模式下的向量召回不会取当前节点之后的内容——不必再单独开「轻量化召回」。<br>
+              ② 在留台单里选到当前节点之后的条目时，会先提示“这部分剧情还没发生”，确认后才注入。<br>
+              ③ 关掉后回到按阶段边界的老行为（仍有「轻量化召回」可用）。
+            </div>
+          </div>
         </div>
 
         <!-- 提示词面板-->
@@ -1132,6 +1149,29 @@
         </label>
       </div>
 
+      <!-- 玩法模式：每轮注入一段玩法方向；选「关闭」就不注入 -->
+      <div class="ni-card" id="ni-play-mode-card">
+        <div class="ni-ctitle">
+          <span class="ni-ctitle-label"><i class="ti ti-cards"></i>玩法模式</span>
+        </div>
+        <div class="ni-field">
+          <label for="ni-play-mode">这一轮怎么玩</label>
+          <select id="ni-play-mode">
+            <option value="off">关闭</option>
+          </select>
+          <small id="ni-play-mode-hint">—</small>
+        </div>
+        <div class="ni-hint-box" id="ni-play-mode-desc"></div>
+        <div class="ni-field" id="ni-play-mode-custom-wrap" style="display:none">
+          <label for="ni-play-mode-custom">自定义模式提示词</label>
+          <textarea id="ni-play-mode-custom" class="ni-pt-textarea" rows="3" placeholder="写下你想要的玩法方向，例如：这一轮以经营客栈为主…"></textarea>
+        </div>
+        <div id="ni-play-mode-preview">
+          <div class="ni-field-label">会发给模型的内容</div>
+          <pre id="ni-play-mode-prompt"></pre>
+        </div>
+      </div>
+
       <div class="ni-card" id="ni-theme-card">
         <div class="ni-ctitle ni-ctitle-toggle" id="ni-theme-toggle-head" style="cursor:pointer;user-select:none;">
           <span class="ni-ctitle-label"><i class="ti ti-palette"></i>外观配色</span>
@@ -1380,6 +1420,9 @@
     <div class="ni-iv-head">
       <div class="ni-iv-title"><i class="ti ti-eye"></i>注入一览</div>
       <div class="ni-iv-sub">每一轮真正发给模型的内容、下一轮将要注入的内容，以及向量召回的原著片段</div>
+      <div class="ni-iv-head-actions">
+        <button type="button" class="ni-iv-tool" id="ni-audit-open" title="检查插件生成的角色 / 世界设定与现有资料是否字面重复"><i class="ti ti-stethoscope"></i><span>来源体检</span></button>
+      </div>
     </div>
     <div class="ni-iv-legend">
       <div class="ni-iv-legend-row"><i class="ti ti-message-2"></i><span><b>提示词</b>：随请求直接发给模型，输入栏里看不到，也改不了。</span></div>
@@ -1387,6 +1430,7 @@
       <div class="ni-iv-legend-row ni-iv-legend-tip"><i class="ti ti-bookmark"></i><span>留台单：「选取条目注入」→ <b>提示词</b>（下一轮发一次）；点「推演」里的条目 → <b>输入栏</b>。</span></div>
     </div>
     <div class="ni-iv-stats" id="ni-iv-stats"></div>
+    <div id="ni-iv-budget" class="ni-iv-budget" hidden></div>
     <div class="ni-iv-toolbar">
       <button type="button" class="ni-iv-tab on" data-inj-tab="upcoming"><i class="ti ti-clock-hour-4"></i>即将注入<span class="ni-iv-tab-n" hidden></span></button>
       <button type="button" class="ni-iv-tab" data-inj-tab="injected"><i class="ti ti-send"></i>已注入<span class="ni-iv-tab-n" hidden></span></button>
@@ -1399,6 +1443,19 @@
     </div>
     <div class="ni-iv-body" id="ni-iv-body"></div>
     <div class="ni-iv-toast" id="ni-iv-toast">已复制</div>
+  </div>
+
+  <!-- 来源体检弹窗：只读字面比对，不调用 AI、不改数据 -->
+  <div class="ni-modal-bg" id="ni-audit-modal" style="display:none">
+    <div class="ni-modal ni-audit-modal-card" role="dialog" aria-modal="true" aria-labelledby="ni-audit-title">
+      <div class="ni-audit-modal-head">
+        <div class="ni-modal-title" id="ni-audit-title">来源体检</div>
+        <button type="button" class="ni-audit-close" id="ni-audit-close" title="关闭" aria-label="关闭"><i class="ti ti-x"></i></button>
+      </div>
+      <p class="ni-audit-note">把插件生成的角色和世界设定，和当前角色卡、已启用的世界书条目做字面比对。只读比对：不调用 AI，也不改任何数据；相似不代表一定冲突，请点开原文确认。</p>
+      <div class="ni-audit-summary" id="ni-audit-summary"></div>
+      <div class="ni-audit-list" id="ni-audit-list"></div>
+    </div>
   </div>
 
   <!-- Bottom Nav-->
@@ -1497,6 +1554,11 @@
           <div class="ni-act-btn ni-pick-btn" id="ni-pop-btn-pick"><span id="ni-pop-pick-lbl">✎ 选取条目注入</span></div>
           <span class="ni-pick-hint" id="ni-pop-pick-hint">选取当前阶段的一条剧情注入下一轮</span>
         </div>
+        <div class="ni-judge-bar" id="ni-judge-bar">
+          <div class="ni-act-btn ni-judge-btn" id="ni-pop-btn-judge" title="让 AI 对照最近对话判断当前节点是否已经完成（判定只是建议，确认后才会归档）"><span id="ni-pop-judge-lbl">🔍 AI 判定当前节点</span></div>
+          <span class="ni-judge-hint" id="ni-pop-judge-hint">AI 给出依据，确认后才归档</span>
+        </div>
+        <div class="ni-judge-res" id="ni-pop-judge-res"></div>
         <div class="ni-infer-sec" id="ni-pop-infer-sec">
           <div class="ni-infer-tog" id="ni-pop-infer-tog">
             <span class="ni-infer-lbl">✦ 下一步行动选项，点击填入输入框</span>

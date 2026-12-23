@@ -4918,3 +4918,106 @@ select.ni-modal-input {
 #ni-app.ni-app.ni-modern .ni-iv-toast { color: var(--ni-primary-on); }
 .ni-app.ni-modern .ni-iv-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #ni-pg-inject { position: relative; }
+
+/* ============================================================
+   来源体检 / 本轮上下文预算 / 玩法模式
+   ============================================================ */
+
+/* ── 注入页：来源体检入口与预算条 ── */
+.ni-app .ni-iv-head-actions { display: flex; justify-content: flex-end; margin-top: 2px; }
+.ni-app.ni-modern .ni-iv-head-actions .ni-iv-tool { padding: 4px 10px; font-size: 11.5px; }
+
+.ni-app.ni-modern .ni-iv-budget {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--ni-border, rgba(128, 128, 128, .22));
+  border-radius: var(--ni-radius-m);
+  background: var(--ni-surface-bg);
+}
+.ni-app.ni-modern .ni-iv-budget-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 7px; }
+.ni-app.ni-modern .ni-iv-budget-title { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-title { color: var(--ni-surface-text); }
+#ni-app.ni-app.ni-modern .ni-iv-budget-title .ti { color: var(--ni-primary); }
+.ni-app.ni-modern .ni-iv-budget-sum { font-size: 11.5px; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-sum { color: var(--ni-pivot-text); }
+#ni-app.ni-app.ni-modern .ni-iv-budget-sum b { color: var(--ni-primary); font-weight: 600; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-sum.is-over { color: var(--ni-warning-text); }
+.ni-app.ni-modern .ni-iv-budget-bar { display: flex; width: 100%; height: 12px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--ni-pivot) 18%, transparent); margin-bottom: 8px; }
+.ni-app.ni-modern .ni-iv-budget-seg { display: block; min-width: 0; height: 100%; }
+.ni-app.ni-modern .ni-iv-budget-seg.is-preset { background: color-mix(in srgb, var(--ni-primary) 62%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-seg.is-lore { background: color-mix(in srgb, var(--ni-success) 70%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-seg.is-plugin { background: color-mix(in srgb, var(--ni-warning) 76%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-rows { display: flex; flex-wrap: wrap; gap: 5px 14px; }
+.ni-app.ni-modern .ni-iv-budget-row { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; line-height: 1.55; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-row { color: var(--ni-pivot-text); }
+#ni-app.ni-app.ni-modern .ni-iv-budget-row b { color: var(--ni-surface-text); font-weight: 600; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-row em { font-style: normal; opacity: .8; }
+.ni-app.ni-modern .ni-iv-budget-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ni-app.ni-modern .ni-iv-budget-dot.is-preset { background: color-mix(in srgb, var(--ni-primary) 62%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-dot.is-lore { background: color-mix(in srgb, var(--ni-success) 70%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-dot.is-plugin { background: color-mix(in srgb, var(--ni-warning) 76%, transparent); }
+.ni-app.ni-modern .ni-iv-budget-note { margin-top: 7px; font-size: 10.5px; line-height: 1.5; opacity: .78; }
+#ni-app.ni-app.ni-modern .ni-iv-budget-note { color: var(--ni-pivot-text); }
+
+/* ── 设置页：玩法模式 ── */
+.ni-app.ni-modern #ni-play-mode-card .ni-field { margin-top: 8px; }
+.ni-app.ni-modern #ni-play-mode-card small { display: block; margin-top: 4px; font-size: 11.5px; line-height: 1.55; opacity: .82; }
+.ni-app.ni-modern #ni-play-mode-preview { margin-top: 8px; }
+.ni-app.ni-modern #ni-play-mode-prompt { margin: 5px 0 0; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12px; line-height: 1.6; border: 1px solid color-mix(in srgb, var(--ni-primary) 22%, transparent); border-radius: var(--ni-radius-s); background: color-mix(in srgb, var(--ni-primary) 5%, transparent); }
+#ni-app.ni-app.ni-modern #ni-play-mode-prompt { color: var(--ni-surface-text); }
+.ni-app.ni-modern #ni-play-mode-card .ni-hint-box { margin-top: 8px; }
+.ni-app.ni-modern #ni-play-mode-custom-wrap textarea { width: 100%; min-height: 64px; box-sizing: border-box; }
+
+/* ── 来源体检弹窗 ── */
+.ni-app.ni-modern .ni-audit-modal-card { width: min(780px, 94vw); max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; padding: 16px; }
+.ni-app.ni-modern .ni-audit-modal-head { display: flex; align-items: center; gap: 8px; }
+.ni-app.ni-modern .ni-audit-modal-head .ni-modal-title { margin: 0; flex: 1; }
+.ni-app.ni-modern .ni-audit-close { border: none; background: transparent; cursor: pointer; padding: 4px; font-size: 16px; line-height: 1; }
+#ni-app.ni-app.ni-modern .ni-audit-close { color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-audit-note { margin: 8px 0; font-size: 12px; line-height: 1.6; }
+#ni-app.ni-app.ni-modern .ni-audit-note { color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-audit-summary { margin-bottom: 8px; padding: 8px 10px; font-size: 12px; line-height: 1.6; border-radius: var(--ni-radius-s); background: color-mix(in srgb, var(--ni-primary) 7%, transparent); }
+#ni-app.ni-app.ni-modern .ni-audit-summary { color: var(--ni-surface-text); }
+.ni-app.ni-modern .ni-audit-list { display: flex; flex-direction: column; gap: 8px; overflow: auto; padding-right: 2px; }
+.ni-app.ni-modern .ni-audit-row { padding: 9px 10px; border: 1px solid var(--ni-border, rgba(128, 128, 128, .22)); border-left: 3px solid var(--ni-primary); border-radius: var(--ni-radius-m); background: var(--ni-surface-bg); }
+.ni-app.ni-modern .ni-audit-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.ni-app.ni-modern .ni-audit-kind { display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; border: 1px solid currentColor; }
+#ni-app.ni-app.ni-modern .ni-audit-kind.is-character { color: var(--ni-primary); }
+#ni-app.ni-app.ni-modern .ni-audit-kind.is-world { color: var(--ni-success-text); }
+.ni-app.ni-modern .ni-audit-name { font-size: 12.5px; font-weight: 600; }
+#ni-app.ni-app.ni-modern .ni-audit-name { color: var(--ni-surface-text); }
+.ni-app.ni-modern .ni-audit-count { margin-left: auto; font-size: 11px; }
+#ni-app.ni-app.ni-modern .ni-audit-count,
+#ni-app.ni-app.ni-modern .ni-audit-off { color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-audit-off { font-size: 10.5px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--ni-border, rgba(128,128,128,.25)); }
+.ni-app.ni-modern .ni-audit-generated { margin-top: 5px; font-size: 11.5px; }
+.ni-app.ni-modern .ni-audit-generated summary { cursor: pointer; }
+#ni-app.ni-app.ni-modern .ni-audit-generated summary,
+#ni-app.ni-app.ni-modern .ni-audit-raw summary { color: var(--ni-primary); }
+.ni-app.ni-modern .ni-audit-generated pre,
+.ni-app.ni-modern .ni-audit-raw pre { margin: 5px 0; padding: 8px 10px; max-height: 180px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: 12px; line-height: 1.6; border-radius: var(--ni-radius-s); background: color-mix(in srgb, var(--ni-primary) 5%, transparent); }
+#ni-app.ni-app.ni-modern .ni-audit-generated pre,
+#ni-app.ni-app.ni-modern .ni-audit-raw pre { color: var(--ni-surface-text); }
+.ni-app.ni-modern .ni-audit-match { margin-top: 7px; padding: 8px 9px; border: 1px solid color-mix(in srgb, var(--ni-primary) 22%, transparent); border-radius: var(--ni-radius-s); }
+.ni-app.ni-modern .ni-audit-match-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 11.5px; }
+.ni-app.ni-modern .ni-audit-tier { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 10.5px; line-height: 17px; }
+.ni-app.ni-modern .ni-audit-tier.is-dup { background: color-mix(in srgb, var(--ni-success) 16%, transparent); }
+.ni-app.ni-modern .ni-audit-tier.is-conflict { background: color-mix(in srgb, var(--ni-warning) 18%, transparent); }
+#ni-app.ni-app.ni-modern .ni-audit-tier.is-dup { color: var(--ni-success-text); }
+#ni-app.ni-app.ni-modern .ni-audit-tier.is-conflict { color: var(--ni-warning-text); }
+.ni-app.ni-modern .ni-audit-sim,
+.ni-app.ni-modern .ni-audit-src { font-size: 11px; }
+#ni-app.ni-app.ni-modern .ni-audit-sim,
+#ni-app.ni-app.ni-modern .ni-audit-src { color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-audit-snippet { margin-top: 5px; font-size: 12px; line-height: 1.6; }
+#ni-app.ni-app.ni-modern .ni-audit-snippet { color: var(--ni-surface-text); }
+.ni-app.ni-modern .ni-audit-match-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-top: 4px; }
+.ni-app.ni-modern .ni-audit-raw { flex: 1; min-width: 0; font-size: 11.5px; }
+.ni-app.ni-modern .ni-audit-mute { flex: none; padding: 3px 8px; border: 1px solid var(--ni-border, rgba(128, 128, 128, .25)); border-radius: 999px; background: transparent; font-size: 10.5px; line-height: 1.5; cursor: pointer; }
+#ni-app.ni-app.ni-modern .ni-audit-mute { color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-audit-mute:hover { border-color: var(--ni-primary); }
+#ni-app.ni-app.ni-modern .ni-audit-mute:hover { color: var(--ni-primary); }
+.ni-app.ni-modern .ni-audit-none,
+.ni-app.ni-modern .ni-audit-empty { font-size: 11.5px; line-height: 1.6; margin-top: 4px; }
+#ni-app.ni-app.ni-modern .ni-audit-none,
+#ni-app.ni-app.ni-modern .ni-audit-empty { color: var(--ni-pivot-text); }

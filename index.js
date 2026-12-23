@@ -166,6 +166,16 @@ import {
 } from './lib/transbook-system.js';
 
 import {
+    NI_PLAY_MODE_DEFAULT,
+    niGetPlayModeOptions,
+    niNormalizePlayMode,
+    niGetPlayModeMeta,
+    niBuildPlayModePrompt,
+} from './lib/play-modes.js';
+
+import { niBuildSourceAudit } from './lib/source-audit.js';
+
+import {
     createGenerationController,
     niBuildWorldInjectionText,
 } from './lib/world-system.js';
@@ -299,6 +309,9 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
     rawInjMode: "nodes",  // "nodes"=剧情节点 | "compressed"=压缩原文
+    // 玩法模式：只追加一段写作取向提示词，不修改数据
+    playMode: NI_PLAY_MODE_DEFAULT,
+    playModeCustomPrompt: '',
     globalPromptSource: 'builtin', // builtin=内置提示词 tavern=酒馆预设 none=不使用
     globalPromptPresetName: '', // 空值跟随前台；指定名称时读取该预设已保存的提示词
     globalPrompt: GLOBAL_PROMPT,
@@ -798,6 +811,7 @@ const NI_INJ_ROLE_LABEL = { 0: '系统', 1: '用户', 2: '助手' };
 const NI_INJ_SLOT_META = {
     [`${EXT_NAME}_user_sub`]:           { title: '用户代入身份',          icon: 'ti-user-heart',   source: '设置 · 用户代入' },
     [`${EXT_NAME}_user_role_boundary`]: { title: '用户角色边界',          icon: 'ti-shield-check', source: '设置 · 用户代入' },
+    [`${EXT_NAME}_play_mode`]:          { title: '玩法模式',              icon: 'ti-cards',        source: '设置 · 玩法模式' },
     [`${EXT_NAME}_vec`]:                { title: '向量召回片段',          icon: 'ti-search',       source: '处理 · 向量化' },
     [`${EXT_NAME}_plot`]:               { title: '阶段剧情（直注）',      icon: 'ti-book',         source: '阶段 / 处理 · 注入设置' },
     [`${EXT_NAME}_char`]:               { title: '角色人设',              icon: 'ti-users',        source: '角色 / 处理 · 注入设置' },
@@ -1013,6 +1027,8 @@ function niInjBuildPreview() {
     if (userSub) push(`${EXT_NAME}_user_sub`, userSub, 0, 0, 0);
     const roleBoundary = safe(() => niBuildUserRoleBoundaryPrompt()) || '';
     if (roleBoundary) push(`${EXT_NAME}_user_role_boundary`, roleBoundary, 0, 0, 0);
+    const playModePrompt = safe(() => niBuildPlayModePrompt(cfg.playMode, cfg.playModeCustomPrompt)) || '';
+    if (playModePrompt) push(`${EXT_NAME}_play_mode`, playModePrompt, 0, 0, 0);
 
     // ── 向量召回：内容要发送时才能知道，这里只预告范围 ──
     const vecPos    = cfg.vecInjPos    ?? DEFAULT_SETTINGS.vecInjPos;
@@ -1195,6 +1211,12 @@ function niInjRender() {
             ].join(''))
             + (NI_INJ_REC.when ? `<span class="ni-iv-stat ni-iv-stat-time"><i class="ti ti-history"></i>第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)}</span>` : '');
     }
+    const budgetEl = q('#ni-iv-budget');
+    if (budgetEl) {
+        const budgetHtml = cfg.pluginEnabled === false ? '' : niInjBudgetHtml(preview);
+        budgetEl.innerHTML = budgetHtml;
+        budgetEl.hidden = !budgetHtml;
+    }
     qa('#ni-pg-inject .ni-iv-tab').forEach(tab => {
         const name = tab.dataset.injTab;
         tab.classList.toggle('on', name === _niInjTab);
@@ -1254,6 +1276,188 @@ function niInjRenderSoon() {
     _niInjRenderTimer = setTimeout(() => {
         if (q('#ni-pg-inject')?.classList.contains('on')) niInjRender();
     }, 250);
+}
+
+// ── 本轮上下文预算：预设 + 世界书 + 本插件 ─────────────────────
+// 只做粗算（1 Token ≈ 1.5 字，和偏差注入同一口径），用来观察三者的大致比例；
+// 实际发送量由酒馆的提示词组装决定，这里不参与任何截断。
+function niInjGetContextLimit() {
+    try {
+        if (typeof getMaxContextSize === 'function') {
+            const n = Number(getMaxContextSize());
+            if (Number.isFinite(n) && n > 0) return Math.round(n);
+        }
+    } catch (_) { /* 读不到就往下试 */ }
+    try {
+        const ctx = getContext() || {};
+        const n = Number(ctx.maxContext ?? ctx.maxContextSize ?? ctx.contextSize ?? ctx.max_context ?? 0);
+        if (Number.isFinite(n) && n > 0) return Math.round(n);
+    } catch (_) { /* 读不到就算了 */ }
+    return 0;
+}
+
+function niInjBuildBudget(preview) {
+    const toTokens = chars => Math.round(Number(chars || 0) / 1.5);
+    const countChars = text => String(text || '').replace(/\s/g, '').length;
+    let presetChars = 0;
+    let loreChars = 0;
+    try {
+        presetChars = (niGetPresetEntries(getContext, promptManager) || [])
+            .filter(e => e && !e.disabled)
+            .reduce((sum, e) => sum + countChars(e.content), 0);
+    } catch (e) { console.warn('[NI] 上下文预算：预设统计失败', e); }
+    try {
+        loreChars = (niGetLorebookEntries(getContext) || [])
+            .filter(e => e && !e.disabled)
+            .reduce((sum, e) => sum + countChars(e.content), 0);
+    } catch (e) { console.warn('[NI] 上下文预算：世界书统计失败', e); }
+    const pluginChars = (preview?.list || []).reduce((sum, it) => sum + countChars(it.content), 0);
+    const preset = toTokens(presetChars);
+    const lore = toTokens(loreChars);
+    const plugin = toTokens(pluginChars);
+    const total = preset + lore + plugin;
+    return { preset, lore, plugin, total, limit: niInjGetContextLimit() };
+}
+
+function niInjBudgetHtml(preview) {
+    let b;
+    try { b = niInjBuildBudget(preview); } catch (e) { console.warn('[NI] 上下文预算生成失败', e); return ''; }
+    if (!b.total) return '';
+    const fmt = n => Number(n).toLocaleString();
+    const pctOfLimit = b.limit ? Math.round(b.total / b.limit * 1000) / 10 : null;
+    const over = b.limit > 0 && b.total > b.limit;
+    const denom = Math.max(b.total, b.limit || 0) || 1;
+    const w = v => (v ? Math.max(1.5, v / denom * 100) : 0).toFixed(1);
+    const pctTitle = pctOfLimit == null ? '上限未知' : `占上下文上限 ${pctOfLimit}%${over ? '（粗估已超）' : ''}`;
+    const share = v => b.total ? Math.round(v / b.total * 100) : 0;
+    return `<div class="ni-iv-budget-head">
+        <span class="ni-iv-budget-title"><i class="ti ti-gauge"></i>本轮上下文预算（粗算）</span>
+        <span class="ni-iv-budget-sum${over ? ' is-over' : ''}">合计约 <b>${fmt(b.total)}</b> Token${b.limit ? ` · ${pctTitle}` : ''}</span>
+      </div>
+      <div class="ni-iv-budget-bar" role="img" aria-label="预设 / 世界书 / 插件 的 Token 占比">
+        <span class="ni-iv-budget-seg is-preset" style="width:${w(b.preset)}%"></span>
+        <span class="ni-iv-budget-seg is-lore" style="width:${w(b.lore)}%"></span>
+        <span class="ni-iv-budget-seg is-plugin" style="width:${w(b.plugin)}%"></span>
+      </div>
+      <div class="ni-iv-budget-rows">
+        <span class="ni-iv-budget-row"><i class="ni-iv-budget-dot is-preset"></i>酒馆预设 <b>${fmt(b.preset)}</b> Token <em>占三项 ${share(b.preset)}%${pctOfLimit == null ? '' : ` · 上限 ${b.limit ? Math.round(b.preset / b.limit * 1000) / 10 : 0}%`}</em></span>
+        <span class="ni-iv-budget-row"><i class="ni-iv-budget-dot is-lore"></i>世界书 <b>${fmt(b.lore)}</b> Token <em>占三项 ${share(b.lore)}%${pctOfLimit == null ? '' : ` · 上限 ${b.limit ? Math.round(b.lore / b.limit * 1000) / 10 : 0}%`}</em></span>
+        <span class="ni-iv-budget-row"><i class="ni-iv-budget-dot is-plugin"></i>本插件 <b>${fmt(b.plugin)}</b> Token <em>占三项 ${share(b.plugin)}%${pctOfLimit == null ? '' : ` · 上限 ${b.limit ? Math.round(b.plugin / b.limit * 1000) / 10 : 0}%`}</em></span>
+      </div>
+      <div class="ni-iv-budget-note">按 1 Token ≈ 1.5 字粗算：预设与世界书只统计已启用条目；本插件为下一轮注入预览合计。未计入聊天记录，实际以酒馆最终组装为准。</div>`;
+}
+
+// ── 来源体检：把插件生成的 角色 / 世界设定 与现有资料做字面比对 ──
+// 纯前端只读：不调用 AI、不改数据。用户点「以插件为准」只记下该来源条目，
+// 以后不再提醒它；原文始终可以展开查看。
+function niAuditGetMuted() {
+    const cfg = extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+    if (!Array.isArray(cfg.sourceAuditMuted)) cfg.sourceAuditMuted = [];
+    return cfg.sourceAuditMuted;
+}
+
+function niAuditCurrentCard() {
+    try {
+        const ctx = getContext() || {};
+        const idx = Number(ctx.characterId);
+        const ch = Number.isInteger(idx) ? ctx.characters?.[idx] : null;
+        const data = ch?.data || ch || null;
+        if (!data) return null;
+        return {
+            name: data.name || ch?.name || '',
+            description: data.description || '',
+            personality: data.personality || '',
+            scenario: data.scenario || '',
+            mes_example: data.mes_example || '',
+        };
+    } catch (_) { return null; }
+}
+
+function niAuditMatchHtml(m) {
+    const esc = niEscHtml;
+    const tierCls = m.tier === 'duplicate' ? 'is-dup' : 'is-conflict';
+    const tierLabel = m.tier === 'duplicate' ? '疑似重复' : '说法可能不一致';
+    return `<div class="ni-audit-match">
+      <div class="ni-audit-match-head">
+        <span class="ni-audit-tier ${tierCls}">${tierLabel}</span>
+        <span class="ni-audit-sim">相似度 ${Math.round((Number(m.similarity) || 0) * 100)}%</span>
+        <span class="ni-audit-src">来源归属：${esc(m.book)} · ${esc(m.title)}（命中${esc(m.where)}）</span>
+      </div>
+      <div class="ni-audit-snippet">${esc(m.snippet)}</div>
+      <div class="ni-audit-match-foot">
+        <details class="ni-audit-raw"><summary>看来源原文</summary><pre>${esc(m.content)}</pre></details>
+        <button type="button" class="ni-audit-mute" data-audit-mute="${esc(m.uid)}">以插件为准，不再提示</button>
+      </div>
+    </div>`;
+}
+
+function niAuditRowHtml(row) {
+    const esc = niEscHtml;
+    const kindLabel = row.kind === 'character' ? '角色' : '世界设定';
+    const kindCls = row.kind === 'character' ? 'is-character' : 'is-world';
+    const head = `<div class="ni-audit-row-head">
+        <span class="ni-audit-kind ${kindCls}">${kindLabel}</span>
+        <span class="ni-audit-name">${esc(row.name)}</span>
+        ${row.enabled === false ? '<span class="ni-audit-off">未启用</span>' : ''}
+        <span class="ni-audit-count">${row.matches.length ? `重合 ${row.matches.length} 条` : '字面未发现重合'}</span>
+      </div>`;
+    const body = row.matches.length
+        ? row.matches.map(niAuditMatchHtml).join('')
+        : '<div class="ni-audit-none">没有找到与角色卡 / 世界书字面重合的内容（不代表设定一定没冲突，仅为文字体检）。</div>';
+    return `<section class="ni-audit-row">${head}
+      <details class="ni-audit-generated"><summary>看插件生成内容</summary><pre>${esc(row.text)}</pre></details>
+      ${body}
+    </section>`;
+}
+
+function niAuditRender() {
+    const sumEl = q('#ni-audit-summary');
+    const listEl = q('#ni-audit-list');
+    if (!sumEl || !listEl) return;
+    const characters = S.characters || [];
+    const categories = niGetWorldCategories() || [];
+    const checkChars = characters.filter(c => c && String(c.name || '').trim());
+    const checkCats = categories.filter(c => String(c?.content || '').trim());
+    if (!checkChars.length && !checkCats.length) {
+        sumEl.textContent = '还没有可体检的插件内容。先在「角色」或「世界设定」里生成内容，再来这里检查。';
+        listEl.innerHTML = '';
+        return;
+    }
+    let loreEntries = [];
+    try { loreEntries = niGetLorebookEntries(getContext) || []; } catch (_) {}
+    const card = niAuditCurrentCard();
+    let audit;
+    try {
+        audit = niBuildSourceAudit({
+            characters,
+            categories,
+            loreEntries,
+            card,
+            muted: niAuditGetMuted(),
+        });
+    } catch (e) {
+        console.error('[NI] 来源体检失败:', e);
+        sumEl.textContent = '来源体检计算失败：' + (e?.message || e);
+        listEl.innerHTML = '';
+        return;
+    }
+    const activeLore = loreEntries.filter(e => e && !e.disabled && String(e.content || '').trim()).length;
+    const cardNote = card && (card.description || card.personality || card.scenario || card.mes_example) ? '、当前角色卡' : '';
+    sumEl.textContent = `检查了 ${checkChars.length} 个角色、${checkCats.length} 个世界设定分类，和 ${activeLore} 条已启用的世界书条目${cardNote} 做了字面比对：`
+        + (audit.counts.duplicate || audit.counts.conflict
+            ? `发现 ${audit.counts.duplicate} 处疑似重复、${audit.counts.conflict} 处说法可能不一致。`
+            : '没有发现明显的字面重合。')
+        + (audit.rows.some(r => r.matches.length) ? '（相似度是粗判，请点开原文确认）' : '');
+    listEl.innerHTML = audit.rows.length
+        ? audit.rows.map(niAuditRowHtml).join('')
+        : '<div class="ni-audit-empty">没有可比较的内容。</div>';
+}
+
+function niAuditOpen() {
+    const modal = q('#ni-audit-modal');
+    if (!modal) return;
+    niAuditRender();
+    modal.style.display = 'flex';
 }
 
 function niInjGetTabList() {
@@ -1529,6 +1733,8 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
     cfg.rawInjMode  = niNormalizeRawInjMode(q('#ni-raw-inj-mode')?.value ?? cfg.rawInjMode);
+    cfg.playMode = niNormalizePlayMode(q('#ni-play-mode')?.value ?? cfg.playMode ?? DEFAULT_SETTINGS.playMode);
+    cfg.playModeCustomPrompt = q('#ni-play-mode-custom')?.value ?? cfg.playModeCustomPrompt ?? '';
     cfg.chunkKb     = parseInt(q('#ni-chunk-kb')?.value) || DEFAULT_SETTINGS.chunkKb;
     cfg.customPrompt    = q('#ni-pt-content')?.value || CLEAN_PROMPT;
     cfg.roleplayPrompt  = q('#ni-stage-pt-content')?.value || extension_settings[EXT_NAME]?.roleplayPrompt || ROLEPLAY_PROMPT;
@@ -1887,6 +2093,34 @@ function niUpdateStageInjectionBudgetNote(result = null, {
     note.classList.toggle('ni-stage-budget-warning', omittedCount > 0 || displayResult.truncated === true);
 }
 
+// ── 玩法模式：把设置里的下拉、说明和提示词预览同步到界面 ─────────
+function niRenderPlayModeUI() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    const mode = niNormalizePlayMode(cfg.playMode ?? DEFAULT_SETTINGS.playMode);
+    const sel = q('#ni-play-mode');
+    if (sel) {
+        if (!sel.options.length) {
+            sel.innerHTML = niGetPlayModeOptions()
+                .map(o => `<option value="${niEscHtml(o.id)}">${niEscHtml(o.label)}</option>`)
+                .join('');
+        }
+        if (sel.value !== mode) sel.value = mode;
+    }
+    const meta = niGetPlayModeMeta(mode) || {};
+    const hintEl = q('#ni-play-mode-hint');
+    if (hintEl) hintEl.textContent = meta.hint ? '— ' + meta.hint : '';
+    const descEl = q('#ni-play-mode-desc');
+    if (descEl) descEl.textContent = meta.desc || '';
+    const customWrap = q('#ni-play-mode-custom-wrap');
+    if (customWrap) customWrap.style.display = mode === 'custom' ? '' : 'none';
+    const customEl = q('#ni-play-mode-custom');
+    if (customEl && customEl.value !== (cfg.playModeCustomPrompt || '')) customEl.value = cfg.playModeCustomPrompt || '';
+    const promptEl = q('#ni-play-mode-prompt');
+    if (promptEl) promptEl.textContent = niBuildPlayModePrompt(mode, cfg.playModeCustomPrompt);
+    const preview = q('#ni-play-mode-preview');
+    if (preview) preview.style.display = mode === 'off' ? 'none' : '';
+}
+
 function syncSettingsToUI() {
     const cfg = extension_settings[EXT_NAME] || {};
     sv('#ni-clean-key',    cfg.cleanKey    || '');
@@ -1937,6 +2171,7 @@ function syncSettingsToUI() {
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     niSyncDevAutoUI();
     sv('#ni-raw-inj-mode', cfg.rawInjMode  ?? DEFAULT_SETTINGS.rawInjMode);
+    niRenderPlayModeUI();
     sv('#ni-global-head-inj-pos', cfg.globalHeadInjPos ?? DEFAULT_SETTINGS.globalHeadInjPos);
     sv('#ni-global-head-inj-depth', cfg.globalHeadInjDepth ?? DEFAULT_SETTINGS.globalHeadInjDepth);
     sv('#ni-global-head-inj-role', cfg.globalHeadInjRole ?? DEFAULT_SETTINGS.globalHeadInjRole);
@@ -4268,6 +4503,10 @@ async function onPromptReady(eventData) {
     if (userRoleBoundaryPrompt) {
         doInject(`${EXT_NAME}_user_role_boundary`, userRoleBoundaryPrompt, 0, 0, 0, { applyUserSub: false });
     }
+    const playModePrompt = niBuildPlayModePrompt(cfg?.playMode, cfg?.playModeCustomPrompt);
+    if (playModePrompt) {
+        doInject(`${EXT_NAME}_play_mode`, playModePrompt, 0, 0, 0, { applyUserSub: false });
+    }
 
     const ctx = getContext();
     const chat = ctx?.chat || [];
@@ -4302,7 +4541,8 @@ async function onPromptReady(eventData) {
         const nodeRecallContext = curTbNode
             ? niBuildTbLightRecallContext(curTbNode, { nodes: getAllPlotsInStoryOrder(S) })
             : null;
-        const lightRecallContext = extension_settings[EXT_NAME]?.tbLightRecallMode
+        const spoilerGateOn = extension_settings[EXT_NAME]?.tbSpoilerGate !== false;
+        const lightRecallContext = (extension_settings[EXT_NAME]?.tbLightRecallMode || spoilerGateOn)
             ? nodeRecallContext
             : null;
         const nodeContext = niBuildCurrentStageNodeRecallQuery(vectorRecallScope, curTbNode);
@@ -4969,6 +5209,22 @@ jQuery(async () => {
         await niBuildStagesWithChunksIfNeeded();
     }); // 直接采用本次选择，切换后立即刷新 token 估算与注入模式
 
+    // 玩法模式：切换后立刻刷新说明 / 预览，并同步到「注入一览 · 即将注入」
+    $app.on('change', '#ni-play-mode', function() {
+        const cfg = extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+        cfg.playMode = niNormalizePlayMode(this.value);
+        niRenderPlayModeUI();
+        niSaveSettings();
+        niInjRenderSoon();
+    });
+    $app.on('input', '#ni-play-mode-custom', function() {
+        const cfg = extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+        cfg.playModeCustomPrompt = this.value;
+        niRenderPlayModeUI();
+        niSaveSettings();
+        niInjRenderSoon();
+    });
+
     // 世界设定注入设置 change
     $app.on('input change', '#ni-world-inj-pos, #ni-world-inj-depth, #ni-world-inj-role', () => niSaveSettings());
 
@@ -5132,6 +5388,25 @@ jQuery(async () => {
         const it = list[Number(this.dataset.copy)];
         const text = it ? (it.content ?? it.text ?? '') : '';
         if (text) niInjCopyText(text);
+    });
+    $app.on('click', '#ni-audit-open', function(e) {
+        e.preventDefault();
+        niAuditOpen();
+    });
+    $app.on('click', '#ni-audit-close', () => {
+        const modal = q('#ni-audit-modal');
+        if (modal) modal.style.display = 'none';
+    });
+    $app.on('click', '#ni-audit-modal', function(e) {
+        if (e.target === this) this.style.display = 'none';
+    });
+    $app.on('click', '[data-audit-mute]', function() {
+        const uid = this.dataset.auditMute;
+        if (!uid) return;
+        const muted = niAuditGetMuted();
+        if (!muted.includes(uid)) muted.push(uid);
+        niSaveSettings();
+        niAuditRender();
     });
 
     // 剧情 tab
@@ -6011,6 +6286,7 @@ window.niSaveSettings = function () {
     cfg.tbDisplayStatusbar = document.getElementById('ni-tb-display-statusbar')?.checked ?? cfg.tbDisplayStatusbar;
     cfg.tbDisplayPopup     = document.getElementById('ni-tb-display-popup')?.checked     ?? cfg.tbDisplayPopup;
     cfg.tbLightRecallMode  = document.getElementById('ni-tb-light-recall-mode')?.checked ?? cfg.tbLightRecallMode;
+    cfg.tbSpoilerGate      = document.getElementById('ni-tb-spoiler-gate')?.checked ?? cfg.tbSpoilerGate;
     cfg.tbImmersionMode    = document.getElementById('ni-tb-immersion-mode')?.checked ?? cfg.tbImmersionMode;
     cfg.tbImmersionPrompt  = document.getElementById('ni-tb-immersion-prompt')?.value || cfg.tbImmersionPrompt || TB_DEFAULT_IMMERSION_PROMPT;
 };
@@ -6034,6 +6310,8 @@ const _niSyncSettingsToUIPatched = function () {
     if (popupChkSync) popupChkSync.checked = !!cfg.tbDisplayPopup;
     const lightRecallModeChkSync = document.getElementById('ni-tb-light-recall-mode');
     if (lightRecallModeChkSync) lightRecallModeChkSync.checked = !!cfg.tbLightRecallMode;
+    const spoilerGateChkSync = document.getElementById('ni-tb-spoiler-gate');
+    if (spoilerGateChkSync) spoilerGateChkSync.checked = cfg.tbSpoilerGate !== false;
     const immersionModeChkSync = document.getElementById('ni-tb-immersion-mode');
     if (immersionModeChkSync) immersionModeChkSync.checked = !!cfg.tbImmersionMode;
     const immersionPromptEl = document.getElementById('ni-tb-immersion-prompt');
@@ -6221,6 +6499,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
     let _popNodePage = 1;
     let _popPickMode = false;   // 选取条目注入：在节点列表里挑一条剧情
     let _popPickNotice = '';    // 选取成功后的提示文案
+    let _popJudgeBusy = false;  // AI 节点判定请求进行中
+    let _popJudge = null;       // 最近一次 AI 判定结果（只作建议，确认后才归档）
     const NI_POP_NODE_PAGE_SIZE = NI_STAGE_PAGE_SIZE_DEFAULT;
 
     function niPopGetStagePageSize() {
@@ -6772,6 +7052,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
     // ── 主渲染 ──
     function niPopRender({ alignStagePage = false, alignNodePage = true } = {}) {
+        if (_popJudge) niPopClearJudgeResult();
         const { nodes, stages, viewIdx } = niPopGetState();
         // 弹窗展示预览节点；后台注入继续使用用户在节点列表中确认的节点。
         _popCurIdx = Number.isInteger(viewIdx) && viewIdx >= 0 && viewIdx < nodes.length ? viewIdx : 0;
@@ -6857,6 +7138,19 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const hint = q('ni-pop-pick-hint');
             if (hint) { hint.textContent = '该条目尚未解锁，无法选取'; hint.classList.remove('ok'); }
             return;
+        }
+        // 防剧透硬闸门：所选条目排在当前剧情节点之后时，再确认一次（可在设置里关闭）
+        const _gateOn = extension_settings?.[EXT_NAME]?.tbSpoilerGate !== false;
+        if (_gateOn && typeof window.niTbGetInjectionNode === 'function') {
+            const _curNode = window.niTbGetInjectionNode(nodes);
+            const _curIdx = _curNode
+                ? nodes.findIndex(x => x === _curNode || (x?.id && _curNode?.id && x.id === _curNode.id))
+                : -1;
+            if (_curIdx >= 0 && gi > _curIdx) {
+                const _msg = `「${node.title || '未命名节点'}」在当前剧情节点之后，属于还没发生的内容。\n\n现在注入等于提前把后面的剧情交给 AI。确定要选它吗？`;
+                const _yes = (typeof window.confirm === 'function') ? window.confirm(_msg) : true;
+                if (!_yes) return;
+            }
         }
         if (typeof window.niTbSetPendingPickInjection !== 'function') {
             console.error('[NI] 选取条目注入失败：主状态控制器未就绪');
@@ -7162,6 +7456,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
             niPopTogglePickMode();
         });
 
+        q('ni-pop-btn-judge')?.addEventListener('click', () => {
+            niPopRunNodeJudge();
+        });
+
         q('ni-pop-btn-infer')?.addEventListener('click', () => {
             if (_popInferring) return;
             _popInferring = true;
@@ -7246,6 +7544,176 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSetVisible(show);
     }
     window.niPopSyncVisibility = niPopSyncVisibility;
+
+    // ── 节点自动判定（AI 只给建议，用户确认后才归档）──────────────
+    // 「AI 判定当前节点」会取当前注入节点 + 最近对话，交给清洗 API 判定
+    // 是否完成，并给出原文依据；只有用户点「确认归档」才会调用 niTbToggleCheck。
+    function niPopJudgeSetHint(text, tone = '') {
+        const el = q('ni-pop-judge-hint');
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'ni-judge-hint' + (tone ? (' ' + tone) : '');
+    }
+
+    function niPopClearJudgeResult() {
+        _popJudge = null;
+        const box = q('ni-pop-judge-res');
+        if (box) { box.innerHTML = ''; box.classList.remove('vis'); }
+        const lbl = q('ni-pop-judge-lbl');
+        if (lbl) lbl.textContent = '🔍 AI 判定当前节点';
+        q('ni-pop-btn-judge')?.classList.remove('loading');
+        niPopJudgeSetHint('AI 给出依据，确认后才归档');
+    }
+
+    function niPopParseJudgeResponse(raw) {
+        let text = String(raw || '').trim();
+        text = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        const start = text.indexOf('{');
+        const end = text.lastIndexOf('}');
+        if (start >= 0 && end > start) text = text.slice(start, end + 1);
+        return JSON.parse(text);
+    }
+
+    function niPopBuildJudgePrompt(node, recentText) {
+        const lines = [];
+        lines.push('你是一名严谨的剧情核对员。请只根据「最近对话」，判断「当前剧情节点」是否已经完成。');
+        lines.push('');
+        lines.push('【判定规则】');
+        lines.push('1. completed=true：最近对话里已经切实发生了本节点的核心事件（或节点描述的结果已经出现）。跨越多轮才算发生也可以。');
+        lines.push('2. 只是出现人名、地名、标题里的词，或角色只是在计划、想去、提到、假设，不算完成。');
+        lines.push('3. 语义等价即可，不要求逐字一致；但 evidence 必须是最近对话里的原文短句。');
+        lines.push('4. evidence 为 1–3 条能证明结论的原文摘抄（每条不超过 80 字）；completed=false 时可以是空数组。');
+        lines.push('5. 不确定时 completed=false，并在 reason 中说明还缺什么。');
+        lines.push('6. 只输出一个 JSON 对象，不要代码块、不要其他文字。字段：completed（true 或 false）、confidence（"high" | "medium" | "low"）、reason（1–2 句中文理由）、evidence（字符串数组）。');
+        lines.push('');
+        lines.push('【当前剧情节点】');
+        lines.push('标题：' + (node?.title || '（无标题）'));
+        const body = String(node?.body || node?.desc || node?.description || node?.content || '').trim();
+        lines.push('概括：' + (body || '（无）'));
+        const typeMap = { main: '主线', sub: '支线', pivot: '关键转折' };
+        const typeText = node?.typeLabel || typeMap[node?.type] || node?.type || '';
+        if (typeText) lines.push('类型：' + typeText);
+        if (node?.time) lines.push('时间：' + node.time);
+        if (node?.location) lines.push('地点：' + node.location);
+        const subNotes = Array.isArray(node?.sub_notes) ? node.sub_notes.filter(Boolean) : [];
+        if (subNotes.length) {
+            lines.push('事件清单：');
+            subNotes.forEach((s, i) => lines.push((i + 1) + '. ' + s));
+        }
+        lines.push('');
+        lines.push('【最近对话】');
+        lines.push(recentText);
+        lines.push('');
+        lines.push('请直接输出 JSON 判定结果。');
+        return lines.join('\n');
+    }
+
+    function niPopRenderJudgeResult(d) {
+        const box = q('ni-pop-judge-res');
+        if (!box) return;
+        const ok = !!d.completed;
+        const confLbl = { high: '高', medium: '中', low: '低' }[String(d.confidence || '').toLowerCase()] || '';
+        const ev = Array.isArray(d.evidence) ? d.evidence.slice(0, 5) : [];
+        let html = '';
+        html += '<div class="ni-jr-hd ' + (ok ? 'done' : 'todo') + '">' + (ok ? '✅ AI 判定：已完成「' : '⏳ AI 判定：尚未完成「') + niPopEsc(d.title) + '」</div>';
+        if (confLbl) html += '<div class="ni-jr-conf">置信度：' + confLbl + '</div>';
+        if (d.reason) html += '<div class="ni-jr-reason">' + niPopEsc(d.reason) + '</div>';
+        if (ev.length) {
+            html += '<div class="ni-jr-ev-title">原文依据</div><ul class="ni-jr-ev">' + ev.map(s => '<li>「' + niPopEsc(s) + '」</li>').join('') + '</ul>';
+        }
+        html += '<div class="ni-jr-foot">';
+        if (ok) html += '<button type="button" class="ni-jr-act primary" id="ni-pop-judge-apply">✓ 确认归档这条节点</button>';
+        html += '<button type="button" class="ni-jr-act" id="ni-pop-judge-close">' + (ok ? '先不归档' : '关闭') + '</button>';
+        if (!ok) html += '<span class="ni-jr-note">若你认为已完成，可点节点右侧的 ✓ 手动归档。</span>';
+        html += '</div>';
+        box.innerHTML = html;
+        box.classList.add('vis');
+        box.querySelector('#ni-pop-judge-apply')?.addEventListener('click', () => { niPopApplyJudgeArchive(); });
+        box.querySelector('#ni-pop-judge-close')?.addEventListener('click', () => { niPopClearJudgeResult(); });
+    }
+
+    async function niPopApplyJudgeArchive() {
+        if (_popJudgeBusy || !_popJudge) return;
+        const judge = _popJudge;
+        const allNodes = (typeof window.niGetTbNodes === 'function') ? window.niGetTbNodes() : [];
+        const gi = allNodes.findIndex(n => n.id === judge.nodeId);
+        if (gi < 0) { niPopJudgeSetHint('该节点已不存在，可能已被重新生成', 'err'); return; }
+        if (allNodes[gi].done) { niPopJudgeSetHint('该节点已经归档了', 'ok'); niPopRender(); return; }
+        if (allNodes[gi].locked) { niPopJudgeSetHint('该节点被锁定，不能归档', 'err'); return; }
+        if (typeof window.niTbToggleCheck !== 'function') { niPopJudgeSetHint('主状态控制器未就绪，无法归档', 'err'); return; }
+        _popJudgeBusy = true;
+        const applyBtn = q('ni-pop-judge-apply');
+        if (applyBtn) applyBtn.classList.add('loading');
+        try {
+            await window.niTbToggleCheck(gi, allNodes);
+            niPopClearJudgeResult();
+            niPopRender();
+            niPopJudgeSetHint('已归档「' + (judge.title || '该节点') + '」', 'ok');
+        } catch (e) {
+            console.warn('[NI] AI 判定后归档失败:', e);
+            niPopJudgeSetHint('归档失败：' + String((e && e.message) || e || '未知错误'), 'err');
+        } finally {
+            _popJudgeBusy = false;
+        }
+    }
+
+    async function niPopRunNodeJudge() {
+        if (_popJudgeBusy) return;
+        const allNodes = (typeof window.niGetTbNodes === 'function') ? window.niGetTbNodes() : [];
+        let node = null;
+        try { node = (typeof window.niTbGetInjectionNode === 'function') ? window.niTbGetInjectionNode(allNodes) : null; } catch (e) { console.warn('[NI] AI 判定取当前节点失败:', e); }
+        const gi = node ? allNodes.findIndex(n => n.id === node.id) : -1;
+        if (!node || gi < 0) { niPopJudgeSetHint('没有可判定的节点（请先在穿书模式中建立节点）', 'err'); return; }
+        if (node.done) { niPopJudgeSetHint('当前阶段已全部归档，没有待判定的节点', 'ok'); return; }
+        if (node.locked) { niPopJudgeSetHint('当前节点被锁定，不能判定归档', 'err'); return; }
+        const ctx = (typeof getContext === 'function') ? getContext() : null;
+        const msgs = (ctx?.chat || []).filter(m => m.mes && String(m.mes).trim());
+        if (!msgs.length) { niPopJudgeSetHint('还没有对话记录，无法判定', 'err'); return; }
+
+        niPopClearJudgeResult();
+        _popJudgeBusy = true;
+        const btn = q('ni-pop-btn-judge');
+        const lbl = q('ni-pop-judge-lbl');
+        if (btn) btn.classList.add('loading');
+        if (lbl) lbl.textContent = '判定中…';
+        niPopJudgeSetHint('AI 正在对照最近对话判断…');
+        try {
+            const recentText = msgs.slice(-6).map(m => {
+                let t = String(m.mes).trim();
+                if (t.length > 1600) t = t.slice(0, 1600) + '…（后略）';
+                return (m.is_user ? '[用户] ' : '[AI] ') + t;
+            }).join('\n\n');
+            const prompt = niPopBuildJudgePrompt(node, recentText);
+            const raw = await callCleanApi([{ role: 'user', content: niApplyUserSubstitution(prompt) }]);
+            let data;
+            try { data = niPopParseJudgeResponse(raw); } catch (pe) {
+                throw new Error('AI 返回不是可解析的 JSON：' + String(raw || '').replace(/\s+/g, ' ').slice(0, 160));
+            }
+            if (!data || typeof data !== 'object') throw new Error('AI 返回为空');
+            const completed = data.completed === true || data.completed === 'true' || data.completed === 1;
+            const evidence = (Array.isArray(data.evidence) ? data.evidence : (typeof data.evidence === 'string' ? [data.evidence] : []))
+                .map(s => String(s || '').trim()).filter(Boolean).slice(0, 5)
+                .map(s => s.length > 300 ? s.slice(0, 300) + '…' : s);
+            _popJudge = {
+                gi, nodeId: node.id, title: node.title || '',
+                completed,
+                confidence: String(data.confidence || '').toLowerCase(),
+                reason: String(data.reason || data.explanation || '').trim(),
+                evidence,
+            };
+            niPopRenderJudgeResult(_popJudge);
+            niPopJudgeSetHint(completed ? 'AI 说已完成；确认后才会归档' : 'AI 说尚未完成；可继续对话后再判', completed ? 'ok' : '');
+        } catch (e) {
+            console.warn('[NI] AI 节点判定失败:', e);
+            _popJudge = null;
+            const msg = String((e && e.message) || e || '未知错误').replace(/\s+/g, ' ').slice(0, 200);
+            niPopJudgeSetHint('判定失败：' + msg, 'err');
+        } finally {
+            _popJudgeBusy = false;
+            if (btn) btn.classList.remove('loading');
+            if (lbl) lbl.textContent = _popJudge ? '🔍 重新判定' : '🔍 AI 判定当前节点';
+        }
+    }
 
     // ── 注入弹窗 CSS 到 document.head──
     // ── 本插件为 ES Module，直接运行在酒馆主页面，document/window 即主页面 ──
@@ -7410,6 +7878,27 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-pick-hint{flex:1;min-width:0;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
 .ni-pick-hint.ok{color:var(--pop-ok-text)}
 .ni-pick-bar.picking .ni-pick-btn{border-color:var(--pop-accent);background:var(--pop-accent);color:var(--pop-on-accent,#fff)}
+.ni-judge-bar{display:flex;align-items:center;gap:10px;padding:6px 0 0;flex-shrink:0}
+.ni-judge-btn{flex-shrink:0;border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-judge-hint{flex:1;min-width:0;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
+.ni-judge-hint.ok{color:var(--pop-ok-text)}
+.ni-judge-hint.err{color:var(--pop-warn-text)}
+.ni-judge-res{display:none;margin-top:6px;padding:8px 10px;border:1px dashed var(--pop-rule);border-radius:8px;font-size:12.5px;line-height:1.55;color:var(--pop-ink-2);flex-shrink:0;max-height:32%;overflow-y:auto}
+.ni-judge-res.vis{display:block}
+.ni-jr-hd{font-size:13px;font-weight:700;margin-bottom:4px;color:var(--pop-ink)}
+.ni-jr-hd.done{color:var(--pop-ok-text)}
+.ni-jr-hd.todo{color:var(--pop-warn-text)}
+.ni-jr-conf{font-size:12px;color:var(--pop-ink-3);margin-bottom:2px}
+.ni-jr-reason{color:var(--pop-ink-2);white-space:pre-wrap}
+.ni-jr-ev-title{margin-top:5px;font-weight:600;color:var(--pop-ink-2)}
+.ni-jr-ev{margin:3px 0 0;padding-left:18px;color:var(--pop-ink-2)}
+.ni-jr-ev li{margin:2px 0}
+.ni-jr-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.ni-jr-note{font-size:12px;color:var(--pop-ink-3)}
+.ni-jr-act{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:7px;border:1px solid var(--pop-rule);background:var(--pop-paper);color:var(--pop-ink);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
+.ni-jr-act:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-jr-act.primary{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-jr-act.loading{opacity:.6;pointer-events:none}
 .ni-infer-sec{display:none;margin-top:6px;border-top:1px dashed var(--pop-rule);flex-shrink:1;min-height:0;display:none}
 .ni-infer-sec.vis{display:flex;flex-direction:column;max-height:34%}
 .ni-infer-tog{display:flex;align-items:center;justify-content:space-between;padding:8px 0;cursor:pointer;font-size:13px;color:var(--pop-ink-2);flex-shrink:0}
