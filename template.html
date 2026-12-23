@@ -1358,6 +1358,15 @@
 
       </div>
 
+      <!-- 5. 使用指导-->
+      <div class="ni-card" id="ni-guide-card">
+        <div class="ni-ctitle"><span class="ni-ctitle-label"><i class="ti ti-help-hexagon"></i>使用指导</span></div>
+        <p class="ni-desc">第一次用？点开快速看一遍六个页签各做什么、推荐按什么顺序走。</p>
+        <div class="ni-tool-row">
+          <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-guide-open-btn"><i class="ti ti-book-2"></i>打开使用指导</button>
+        </div>
+      </div>
+
     </div>
 
     <!-- ========== PAGE: STAGES ==========-->
@@ -1483,6 +1492,47 @@
       <p class="ni-audit-note">把插件生成的角色和世界设定，和当前角色卡、已启用的世界书条目做字面比对。只读比对：不调用 AI，也不改任何数据；相似不代表一定冲突，请点开原文确认。</p>
       <div class="ni-audit-summary" id="ni-audit-summary"></div>
       <div class="ni-audit-list" id="ni-audit-list"></div>
+    </div>
+  </div>
+
+  <!-- 使用指导 Modal-->
+  <div class="ni-modal-bg" id="ni-guide-modal" style="display:none">
+    <div class="ni-modal ni-guide-modal">
+      <div class="ni-modal-title"><i class="ti ti-book-2"></i> 使用指导</div>
+      <div class="ni-guide-body">
+        <h4>推荐流程</h4>
+        <p>上传小说 → 清洗压缩 → 抽取剧情节点 → 抽取角色 → 分阶段 → 注入开聊。前四步都在本书上做一次即可，之后每个对话都能直接注入。</p>
+        <h4>处理</h4>
+        <ul>
+          <li>上传 .txt / .mobi 并按大小分段；</li>
+          <li>「清洗压缩」把原文压成精简文本（需要 API）；</li>
+          <li>「生成文风」让注入的文字贴近原著笔触；</li>
+          <li>「向量入库」建剧情索引，供防剧透召回使用。</li>
+        </ul>
+        <h4>剧情</h4>
+        <ul>
+          <li>从清洗文本抽取剧情节点（关键剧情 / 日常），可手动增删改；</li>
+          <li>节点是防剧透和「留台单」的骨架：AI 只会看到当前节点之前的剧情；</li>
+          <li>拿不准进度时用「🔍 AI 判定当前节点」。</li>
+        </ul>
+        <h4>角色</h4>
+        <p>抽取角色人设并编辑；注入时与角色卡人设合并（可在注入设置里选模块和字数上限）。</p>
+        <h4>阶段</h4>
+        <p>把节点划入阶段，控制召回范围与上下文预算；阶段划分越准，注入越省 Token。</p>
+        <h4>注入</h4>
+        <ul>
+          <li>「即将注入」预览这一轮实际发给模型的内容；</li>
+          <li>「来源体检」检查插件内容与角色卡 / 世界书的重复冲突；</li>
+          <li>「防剧透硬闸门」默认开启，阻止当前节点之后的内容被召回。</li>
+        </ul>
+        <h4>设置</h4>
+        <p>API 地址与模型、全局提示词、玩法模式、外观、自动保存、小说库（多本书互相切换）、对话存档（一个角色卡多条对话分支共用进度时，先存档再切换）。</p>
+        <h4>对话里的浮标弹窗</h4>
+        <p>聊天界面右下角的浮标可打开书中弹窗：查看当前节点与进度、勾选节点、留台单选条目。这里的进度是每条对话独立的。</p>
+      </div>
+      <div class="ni-modal-btns">
+        <button class="ni-modal-confirm" id="ni-guide-close-btn">开始使用</button>
+      </div>
     </div>
   </div>
 

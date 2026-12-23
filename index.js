@@ -5055,6 +5055,31 @@ jQuery(async () => {
     }
     niBindTopbarIconToggleHandlers();
 
+    // ── 底栏防吞：按抽屉实际位置动态计算 .ni-app 高度，保证底部六个页签始终完整可见 ──
+    let _niHeightRaf = 0;
+    function niSyncAppHeight() {
+        const app = document.getElementById('ni-app');
+        if (!app) return;
+        const rect = app.getBoundingClientRect();
+        if (!rect || (rect.width <= 0 && rect.height <= 0)) return;
+        const available = window.innerHeight - rect.top - 12;
+        const h = Math.max(420, Math.floor(available));
+        app.style.minHeight = '420px';
+        app.style.height = h + 'px';
+    }
+    function niSyncAppHeightSoon() {
+        if (_niHeightRaf) return;
+        _niHeightRaf = requestAnimationFrame(() => { _niHeightRaf = 0; niSyncAppHeight(); });
+    }
+    // 外层设置面板滚动 / 窗口缩放 / 抽屉展开（尺寸变化）都会触发重算
+    document.addEventListener('scroll', niSyncAppHeightSoon, true);
+    window.addEventListener('resize', niSyncAppHeightSoon);
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(() => niSyncAppHeightSoon());
+        ro.observe(document.getElementById('ni-app'));
+    }
+    niSyncAppHeightSoon();
+
     // ── 在 template 插入 DOM 后，立即将 FAB/popup 挂到 body ──
     if (typeof window.niPopBootstrap === 'function') {
         window.niPopBootstrap();
@@ -5071,7 +5096,7 @@ jQuery(async () => {
     if (typeof _niNavbarClick === 'function') {
         // 新版酒馆：直接把整个 toggle div 的点击交给酒馆处理
         niToggle.on('click', _niNavbarClick);
-        niToggle.on('click', () => setTimeout(niPlayAppOpenAnimation, 30));
+        niToggle.on('click', () => setTimeout(() => { niPlayAppOpenAnimation(); niSyncAppHeightSoon(); }, 30));
     } else {
         // 旧版酒馆：手动开关
         $('#ni_drawer_content').attr('data-slide-toggle', 'hidden').css('display', 'none');
@@ -5087,6 +5112,7 @@ jQuery(async () => {
                 icon.removeClass('closedIcon').addClass('openIcon');
                 content.removeClass('closedDrawer').addClass('openDrawer').css('display', '');
                 niPlayAppOpenAnimation();
+                niSyncAppHeightSoon();
             } else {
                 icon.removeClass('openIcon').addClass('closedIcon');
                 content.removeClass('openDrawer').addClass('closedDrawer').css('display', 'none');
@@ -6314,6 +6340,18 @@ jQuery(async () => {
     });
     $app.on('click', '.ni-save-del-btn', function() {
         niDeleteChatSave(this.getAttribute('data-save-id'));
+    });
+    // 使用指导弹窗
+    $app.on('click', '#ni-guide-open-btn', () => {
+        const m = q('#ni-guide-modal');
+        if (m) m.style.display = 'flex';
+    });
+    $app.on('click', '#ni-guide-close-btn', () => {
+        const m = q('#ni-guide-modal');
+        if (m) m.style.display = 'none';
+    });
+    $app.on('click', '#ni-guide-modal', function(e) {
+        if (e.target === this) this.style.display = 'none';
     });
     $app.on('change', '#ni-lib-page-size', function() {
         niSetNovelLibraryPageSize(this.value);
