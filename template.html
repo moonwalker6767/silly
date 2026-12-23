@@ -1312,6 +1312,29 @@
         <div id="ni-lib-list" style="margin-top:8px"></div>
       </div>
 
+      <!-- 3. 对话存档-->
+      <div class="ni-card" id="ni-chat-save-card">
+        <div class="ni-ctitle">
+          <span class="ni-ctitle-label"><i class="ti ti-bookmarks"></i>对话存档</span>
+          <span class="ni-ml" id="ni-save-count-lbl"></span>
+        </div>
+        <p class="ni-desc">把当前对话的穿书进度、剧情偏差和用户代入存成一份存档，可以在本小说的任意对话里载入。载入只覆盖这三项数据，不动聊天记录；换分支前先存一份，回头随时切回来。</p>
+        <div class="ni-tool-row" style="margin-bottom:8px">
+          <button class="ni-btn ni-btn-p ni-btn-inline" id="ni-save-btn"><i class="ti ti-device-floppy"></i>存一份当前进度</button>
+        </div>
+        <div class="ni-lib-save-panel-box" id="ni-save-panel" style="display:none">
+          <div class="ni-field">
+            <label>存档名称</label>
+            <input type="text" id="ni-save-name" placeholder="如：进皇城前的存档">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:4px">
+            <button class="ni-modal-cancel" id="ni-save-cancel">取消</button>
+            <button class="ni-modal-confirm" id="ni-save-confirm"><i class="ti ti-check"></i>保存</button>
+          </div>
+        </div>
+        <div id="ni-save-list" style="margin-top:8px"></div>
+      </div>
+
       <!-- 3. 导入/导出-->
       <div class="ni-card">
         <div class="ni-ctitle"><span class="ni-ctitle-label"><i class="ti ti-transfer"></i>导入 / 导出</span></div>

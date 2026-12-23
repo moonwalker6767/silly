@@ -2121,6 +2121,152 @@ function niRenderPlayModeUI() {
     if (preview) preview.style.display = mode === 'off' ? 'none' : '';
 }
 
+// ── 对话存档：把当前对话的穿书进度 / 剧情偏差 / 用户代入存成可载入的快照 ─────────
+const NI_CHAT_SAVES_MAX_PER_NOVEL = 40;
+
+function niGetChatSavesList() {
+    const cfg = extension_settings[EXT_NAME] || {};
+    return Array.isArray(cfg.chatSaves) ? cfg.chatSaves : [];
+}
+
+function niWriteChatSavesList(list) {
+    const cfg = extension_settings[EXT_NAME] || (extension_settings[EXT_NAME] = {});
+    cfg.chatSaves = Array.isArray(list) ? list : [];
+    niSaveSettings();
+}
+
+function niClonePlain(value) {
+    try { return value ? JSON.parse(JSON.stringify(value)) : null; } catch (_) { return null; }
+}
+
+function niCurrentNovelKey() {
+    return S.novelKey || '';
+}
+
+function niBuildChatSaveSummary(root) {
+    const nodes = (typeof window.niGetTbNodes === 'function') ? (window.niGetTbNodes() || []) : [];
+    const nodeDone = (root?.ni_tb?.nodeDone) || S.tbNodeDone || {};
+    const done = Object.values(nodeDone).filter(Boolean).length;
+    const curId = root?.ni_tb?.curNodeId || S.tbCurNodeId || '';
+    const curNode = nodes.find(n => n && n.id === curId) || nodes[S.tbCurIdx] || null;
+    const facts = Array.isArray(root?.ni_dev?.facts) ? root.ni_dev.facts.length : null;
+    return { done, total: nodes.length, curTitle: curNode?.title || '', facts };
+}
+
+async function niCreateChatSave(rawName) {
+    const ctx = getContext() || {};
+    const root = ctx?.chat?.[0];
+    if (!root) { alert('当前没有打开的对话，无法存档'); return; }
+    const name = String(rawName || '').trim() || `存档 ${new Date().toLocaleString('zh-CN', { hour12: false })}`;
+    const state = {
+        niTb: niClonePlain(root.ni_tb),
+        niDev: niClonePlain(root.ni_dev),
+        userSub: niClonePlain((typeof chat_metadata === 'object' && chat_metadata)?.[NI_USER_SUB_CHAT_META_KEY]),
+    };
+    const entry = {
+        id: `sv_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        novelKey: niCurrentNovelKey(),
+        chatId: String(ctx.chatId || getCurrentChatId?.() || ''),
+        name,
+        time: new Date().toISOString(),
+        summary: niBuildChatSaveSummary(root),
+        state,
+    };
+    const list = niGetChatSavesList().slice();
+    list.push(entry);
+    const sameNovel = list.map((s, i) => ({ s, i })).filter(x => x.s && (x.s.novelKey || '') === entry.novelKey).map(x => x.i);
+    if (sameNovel.length > NI_CHAT_SAVES_MAX_PER_NOVEL) {
+        const drop = new Set(sameNovel.slice(0, sameNovel.length - NI_CHAT_SAVES_MAX_PER_NOVEL));
+        niWriteChatSavesList(list.filter((_, i) => !drop.has(i)));
+    } else {
+        niWriteChatSavesList(list);
+    }
+    niRenderChatSavesUI();
+    globalThis.toastr?.success?.(`已存档「${name}」`);
+}
+
+async function niApplyChatSave(id) {
+    const entry = niGetChatSavesList().find(s => s && s.id === id);
+    if (!entry) return;
+    const ctx = getContext() || {};
+    const root = ctx?.chat?.[0];
+    if (!root) { alert('当前没有打开的对话，无法载入'); return; }
+    if (!confirm(`载入存档「${entry.name}」会覆盖当前对话的穿书进度、剧情偏差和用户代入（聊天记录本身不动）。继续？`)) return;
+    const state = entry.state || {};
+    if (state.niTb) root.ni_tb = niClonePlain(state.niTb); else delete root.ni_tb;
+    if (state.niDev) root.ni_dev = niClonePlain(state.niDev); else delete root.ni_dev;
+    if (typeof chat_metadata === 'object' && chat_metadata) {
+        if (state.userSub) chat_metadata[NI_USER_SUB_CHAT_META_KEY] = niClonePlain(state.userSub);
+        else delete chat_metadata[NI_USER_SUB_CHAT_META_KEY];
+    }
+    try { if (typeof ctx.saveChat === 'function') await ctx.saveChat(); } catch (e) { console.warn('[NI] 存档载入 saveChat 失败:', e); }
+    if (typeof saveMetadataDebounced === 'function') saveMetadataDebounced();
+    niTbLoadState();
+    if (typeof niTbSyncPauseUI === 'function') niTbSyncPauseUI();
+    niTbRenderStoryBar({ resetView: true });
+    niLoadDeviationStateFromChat({ collapsed: false });
+    niRenderUserSubUI();
+    niRefreshUserSubDependents({ rerenderUserSub: true });
+    if (typeof niInjRenderSoon === 'function') niInjRenderSoon();
+    niRenderChatSavesUI();
+    globalThis.toastr?.success?.(`已载入「${entry.name}」`);
+}
+
+function niDeleteChatSave(id) {
+    if (!niGetChatSavesList().some(s => s && s.id === id)) return;
+    if (!confirm('删除这份存档？此操作不可恢复。')) return;
+    niWriteChatSavesList(niGetChatSavesList().filter(s => s && s.id !== id));
+    niRenderChatSavesUI();
+}
+
+function niRenameChatSave(id) {
+    const entry = niGetChatSavesList().find(s => s && s.id === id);
+    if (!entry) return;
+    const name = prompt('新的存档名称', entry.name);
+    if (name === null) return;
+    const trimmed = String(name).trim();
+    if (!trimmed) return;
+    entry.name = trimmed;
+    niWriteChatSavesList(niGetChatSavesList());
+    niRenderChatSavesUI();
+}
+
+function niRenderChatSavesUI() {
+    const listEl = q('#ni-save-list');
+    if (!listEl) return;
+    const key = niCurrentNovelKey();
+    const saves = niGetChatSavesList()
+        .filter(s => s && (s.novelKey || '') === key)
+        .sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    const lbl = q('#ni-save-count-lbl');
+    if (lbl) lbl.textContent = saves.length ? `${saves.length} 份` : '';
+    if (!saves.length) {
+        listEl.innerHTML = '<div class="ni-empty"><i class="ti ti-bookmark-off"></i>还没有存档；在对话里点「存一份当前进度」即可。</div>';
+        return;
+    }
+    listEl.innerHTML = saves.map(s => {
+        const sm = s.summary || {};
+        const metaParts = [
+            s.time ? new Date(s.time).toLocaleString('zh-CN', { hour12: false }) : '',
+            sm.total ? `节点 ${sm.done || 0}/${sm.total}` : '',
+            sm.curTitle ? `当前：${sm.curTitle}` : '',
+            typeof sm.facts === 'number' ? `偏差 ${sm.facts} 条` : '',
+            s.chatId ? `来源 ${String(s.chatId).slice(-8)}` : '',
+        ].filter(Boolean);
+        return `<div class="ni-save-row">
+      <div class="ni-save-main">
+        <div class="ni-save-name">${niEscHtml(s.name)}</div>
+        <div class="ni-save-meta">${niEscHtml(metaParts.join(' · '))}</div>
+      </div>
+      <div class="ni-save-acts">
+        <button class="ni-btn ni-btn-p ni-btn-inline ni-save-load-btn" data-save-id="${niEscAttr(s.id)}">载入</button>
+        <button class="ni-btn ni-btn-inline ni-save-rename-btn" data-save-id="${niEscAttr(s.id)}">改名</button>
+        <button class="ni-btn ni-btn-danger ni-btn-inline ni-save-del-btn" data-save-id="${niEscAttr(s.id)}">删除</button>
+      </div>
+    </div>`;
+    }).join('');
+}
+
 function syncSettingsToUI() {
     const cfg = extension_settings[EXT_NAME] || {};
     sv('#ni-clean-key',    cfg.cleanKey    || '');
@@ -2172,6 +2318,7 @@ function syncSettingsToUI() {
     niSyncDevAutoUI();
     sv('#ni-raw-inj-mode', cfg.rawInjMode  ?? DEFAULT_SETTINGS.rawInjMode);
     niRenderPlayModeUI();
+    niRenderChatSavesUI();
     sv('#ni-global-head-inj-pos', cfg.globalHeadInjPos ?? DEFAULT_SETTINGS.globalHeadInjPos);
     sv('#ni-global-head-inj-depth', cfg.globalHeadInjDepth ?? DEFAULT_SETTINGS.globalHeadInjDepth);
     sv('#ni-global-head-inj-role', cfg.globalHeadInjRole ?? DEFAULT_SETTINGS.globalHeadInjRole);
@@ -6134,6 +6281,39 @@ jQuery(async () => {
     });
     $app.on('click', '.ni-lib-rename-btn', function() {
         niRenameNovelSnapshot(parseInt($(this).data('lib-idx')));
+    });
+    // 对话存档 — 保存 / 载入 / 改名 / 删除
+    $app.on('click', '#ni-save-btn', () => {
+        const panel = q('#ni-save-panel');
+        if (panel) panel.style.display = panel.style.display === 'block' ? 'none' : 'block';
+    });
+    $app.on('click', '#ni-save-cancel', () => {
+        const panel = q('#ni-save-panel');
+        if (panel) panel.style.display = 'none';
+    });
+    $app.on('click', '#ni-save-confirm', async () => {
+        const input = q('#ni-save-name');
+        await niCreateChatSave(input?.value || '');
+        const panel = q('#ni-save-panel');
+        if (panel) panel.style.display = 'none';
+        if (input) input.value = '';
+    });
+    $app.on('keydown', '#ni-save-name', function(e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        niCreateChatSave(this.value || '');
+        const panel = q('#ni-save-panel');
+        if (panel) panel.style.display = 'none';
+        if (q('#ni-save-name')) q('#ni-save-name').value = '';
+    });
+    $app.on('click', '.ni-save-load-btn', function() {
+        niApplyChatSave(this.getAttribute('data-save-id'));
+    });
+    $app.on('click', '.ni-save-rename-btn', function() {
+        niRenameChatSave(this.getAttribute('data-save-id'));
+    });
+    $app.on('click', '.ni-save-del-btn', function() {
+        niDeleteChatSave(this.getAttribute('data-save-id'));
     });
     $app.on('change', '#ni-lib-page-size', function() {
         niSetNovelLibraryPageSize(this.value);
