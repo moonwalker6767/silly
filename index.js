@@ -6208,9 +6208,6 @@ jQuery(async () => {
     $app.on('blur', '.ni-theme-code', function() {
         niThemeEditor.restoreColorText(this.dataset.themeColorCode);
     });
-    $app.on('change', '#ni-theme-surface-follow', function() {
-        niThemeEditor.setSurfaceFollow(this.checked);
-    });
     $app.on('change', '#ni-theme-borderless', function() {
         niThemeEditor.setBorderless(this.checked);
     });
@@ -6715,8 +6712,9 @@ console.log('[NI-TB] 穿书模式模块已加载');
     let _popCurIdx = 0;   // 当前节点索引
     let _popStagePage = 1;
     let _popNodePage = 1;
-    let _popPickMode = false;   // 选取条目注入：在节点列表里挑一条剧情
+    let _popPickMode = false;   // 选取条目注入：在节点列表里挑剧情（可多选）
     let _popPickNotice = '';    // 选取成功后的提示文案
+    let _popPickSet = new Set(); // 选取条目注入：本轮勾选的节点全局下标（可多选）
     let _popJudgeBusy = false;  // AI 节点判定请求进行中
     let _popJudge = null;       // 最近一次 AI 判定结果（只作建议，确认后才归档）
     const NI_POP_NODE_PAGE_SIZE = NI_STAGE_PAGE_SIZE_DEFAULT;
@@ -6949,7 +6947,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const row = document.createElement('div');
             row.id = 'ni-pop-nr' + gi;
             const pickable = _popPickMode && !n.locked;
-            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus + (pickable ? ' ni-pickable' : '');
+            const picked = pickable && _popPickSet.has(gi);
+            row.className = 'ni-node-row' + (isActive ? ' is-active' : '') + (isDone ? ' is-done' : '') + ' ni-nst-' + devStatus + (pickable ? ' ni-pickable' : '') + (picked ? ' ni-picked' : '');
             row.innerHTML =
                 '<span class="ni-nr-num">' + String(i+1).padStart(2,'0') + '</span>' +
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
@@ -6961,14 +6960,14 @@ console.log('[NI-TB] 穿书模式模块已加载');
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
                   '</div>' : '') +
                 '</span>' +
-                (pickable ? '<span class="ni-nr-pick-go">注入</span>' : (_popPickMode && n.locked ? '<span class="ni-nr-pick-go ni-nr-pick-locked">未解锁</span>' : '')) +
+                (pickable ? '<span class="ni-nr-pick-go">' + (picked ? '已选 ✓' : '选择') + '</span>' : (_popPickMode && n.locked ? '<span class="ni-nr-pick-go ni-nr-pick-locked">未解锁</span>' : '')) +
                 '<span class="ni-nr-status" title="' + statusTitle + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
 
-            row.title = _popPickMode ? (n.locked ? '该条目尚未解锁，无法选取' : '点击将这条剧情注入下一轮') : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
+            row.title = _popPickMode ? (n.locked ? '该条目尚未解锁，无法选取' : (picked ? '点击取消选择这条剧情' : '点击选择这条剧情（可多选）')) : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
             row.addEventListener('click', function(e) {
                 e.preventDefault();
                 if (_popPickMode) {
-                    niPopPickNodeForInjection(gi);
+                    niPopPickToggleNode(gi);
                     return;
                 }
                 if (n.locked) return;
@@ -7299,6 +7298,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         _popStageOpen = niPopIsWide() || next === 'stage';
         if (next === 'stage' && _popPickMode) {
             _popPickMode = false;
+            _popPickSet.clear();
             niPopSyncPickUI();
         }
         ['stage', 'node'].forEach(name => {
@@ -7317,17 +7317,28 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (next === 'stage' || niPopIsWide()) q('ni-pop-stage-drop')?.classList.add('vis');
     }
 
-    // ── 选取条目注入：点击按键进入选取态，再点当前阶段列表中的一条剧情注入下一轮 ──
+    // ── 选取条目注入：点击按键进入选取态，在节点列表里勾选多条剧情后一起注入下一轮 ──
+    function niPopPickCount() {
+        return _popPickMode ? _popPickSet.size : 0;
+    }
+
     function niPopSyncPickUI() {
         const bar = q('ni-pick-bar');
         const lbl = q('ni-pop-pick-lbl');
         const hint = q('ni-pop-pick-hint');
+        const go = q('ni-pop-btn-pick-go');
+        const count = niPopPickCount();
         if (bar) bar.classList.toggle('picking', _popPickMode);
         if (lbl) lbl.textContent = _popPickMode ? '✕ 取消选取' : '✎ 选取条目注入';
+        if (go) {
+            go.classList.toggle('vis', _popPickMode);
+            go.disabled = count === 0;
+            go.textContent = count > 0 ? `注入选中条目（${count}）` : '注入选中条目';
+        }
         if (hint) {
             hint.textContent = _popPickMode
-                ? '请点击当前阶段列表中的一条剧情，注入下一轮'
-                : (_popPickNotice || '选取当前阶段的一条剧情注入下一轮');
+                ? (count > 0 ? `已选 ${count} 条：可继续点选其它条目，或点右侧「注入选中条目」` : '点击当前阶段列表中的剧情条目进行选择（可多选）')
+                : (_popPickNotice || '选择当前阶段的剧情条目注入下一轮（可多选）');
             hint.classList.toggle('ok', !_popPickMode && !!_popPickNotice);
         }
     }
@@ -7339,16 +7350,19 @@ console.log('[NI-TB] 穿书模式模块已加载');
             if (!nodes.length) return;
             _popPickNotice = '';
             _popPickMode = true;
+            _popPickSet.clear();
             niPopSetPage('node');
             niPopRender({ alignStagePage: false, alignNodePage: true });
         } else {
             _popPickMode = false;
+            _popPickSet.clear();
             niPopRender({ alignStagePage: false, alignNodePage: false });
         }
         niPopSyncPickUI();
     }
 
-    function niPopPickNodeForInjection(gi) {
+    // 选取态下点击某条剧情：加选 / 取消选择（不立即注入，点「注入选中条目」才生效）
+    function niPopPickToggleNode(gi) {
         const { nodes } = niPopGetState();
         const node = nodes[gi];
         if (!node) return;
@@ -7357,27 +7371,45 @@ console.log('[NI-TB] 穿书模式模块已加载');
             if (hint) { hint.textContent = '该条目尚未解锁，无法选取'; hint.classList.remove('ok'); }
             return;
         }
-        // 防剧透硬闸门：所选条目排在当前剧情节点之后时，再确认一次（可在设置里关闭）
+        if (_popPickSet.has(gi)) _popPickSet.delete(gi); else _popPickSet.add(gi);
+        niPopRender({ alignStagePage: false, alignNodePage: false });
+        niPopSyncPickUI();
+    }
+
+    // 确认「注入选中条目」：按节点顺序拼成一份提示词，注入下一轮
+    function niPopConfirmPickSelection() {
+        const { nodes } = niPopGetState();
+        const idxs = Array.from(_popPickSet).filter(i => nodes[i]).sort((a, b) => a - b);
+        if (!idxs.length) { niPopSyncPickUI(); return; }
+        const picks = idxs.map(i => nodes[i]);
+        // 防剧透硬闸门：所选条目里有排在当前剧情节点之后的，确认一次（可在设置里关闭）
         const _gateOn = extension_settings?.[EXT_NAME]?.tbSpoilerGate !== false;
         if (_gateOn && typeof window.niTbGetInjectionNode === 'function') {
             const _curNode = window.niTbGetInjectionNode(nodes);
             const _curIdx = _curNode
                 ? nodes.findIndex(x => x === _curNode || (x?.id && _curNode?.id && x.id === _curNode.id))
                 : -1;
-            if (_curIdx >= 0 && gi > _curIdx) {
-                const _msg = `「${node.title || '未命名节点'}」在当前剧情节点之后，属于还没发生的内容。\n\n现在注入等于提前把后面的剧情交给 AI。确定要选它吗？`;
-                const _yes = (typeof window.confirm === 'function') ? window.confirm(_msg) : true;
-                if (!_yes) return;
+            if (_curIdx >= 0) {
+                const _after = idxs.filter(i => i > _curIdx).map(i => nodes[i]);
+                if (_after.length) {
+                    const _names = _after.map(x => `「${x.title || '未命名节点'}」`).join('、');
+                    const _msg = `${_names}在当前剧情节点之后，属于还没发生的内容。\n\n现在注入等于提前把后面的剧情交给 AI。确定要选它们吗？`;
+                    const _yes = (typeof window.confirm === 'function') ? window.confirm(_msg) : true;
+                    if (!_yes) return;
+                }
             }
         }
         if (typeof window.niTbSetPendingPickInjection !== 'function') {
             console.error('[NI] 选取条目注入失败：主状态控制器未就绪');
             return;
         }
-        const prompt = window.niTbSetPendingPickInjection(node, nodes);
+        const prompt = window.niTbSetPendingPickInjection(picks, nodes);
         if (!prompt) return;
         _popPickMode = false;
-        _popPickNotice = `已选取「${node.title || '未命名节点'}」，将注入下一轮`;
+        _popPickSet.clear();
+        _popPickNotice = picks.length > 1
+            ? `已选取 ${picks.length} 条剧情，将注入下一轮`
+            : `已选取「${picks[0].title || '未命名节点'}」，将注入下一轮`;
         niPopRender({ alignStagePage: false, alignNodePage: false });
         niPopSyncPickUI();
     }
@@ -7407,6 +7439,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         _popOpen = true;
         _popPickMode = false;
         _popPickNotice = '';
+        _popPickSet.clear();
         // 主渲染会用同一份快照同步当前预览节点；预览不会改写后台注入节点。
         const fab = q('ni-fab'), panel = q('ni-popup-panel'), overlay = q('ni-popup-overlay');
         if (fab) fab.classList.add('open');
@@ -7437,6 +7470,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         _popStageOpen = false;
         _popPickMode = false;
         _popPickNotice = '';
+        _popPickSet.clear();
         niPopSyncPickUI();
         const fab = q('ni-fab'), panel = q('ni-popup-panel'), overlay = q('ni-popup-overlay');
         if (fab) fab.classList.remove('open');
@@ -7672,6 +7706,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
         q('ni-pop-btn-pick')?.addEventListener('click', () => {
             niPopTogglePickMode();
+        });
+
+        q('ni-pop-btn-pick-go')?.addEventListener('click', () => {
+            niPopConfirmPickSelection();
         });
 
         q('ni-pop-btn-judge')?.addEventListener('click', () => {
@@ -8079,6 +8117,11 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-node-row.ni-pickable{cursor:pointer}
 .ni-node-row.ni-pickable:hover{box-shadow:inset 0 0 0 1.5px var(--pop-accent)}
 .ni-node-row.ni-pickable .ni-nr-chk{pointer-events:none}
+.ni-node-row.ni-picked{box-shadow:inset 0 0 0 1.5px var(--pop-accent);background:var(--pop-accent-soft)}
+.ni-node-row.ni-picked .ni-nr-pick-go{background:var(--pop-ok)}
+.ni-pick-go-btn{display:none;flex-shrink:0;border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-pick-go-btn.vis{display:inline-flex}
+.ni-pick-go-btn:disabled{opacity:.45;cursor:default}
 /* 右页底部操作区 */
 .ni-rcp-nav{display:flex;align-items:center;gap:8px;padding:10px 0 0;margin-top:8px;border-top:1px solid var(--pop-rule);flex-shrink:0}
 .ni-pop-nav-btn{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--pop-paper);border:1px solid var(--pop-rule);color:var(--pop-ink-2);cursor:pointer;transition:all .15s;flex-shrink:0}

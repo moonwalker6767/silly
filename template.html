@@ -1194,17 +1194,6 @@
           <section class="ni-theme-sec">
             <div class="ni-theme-sec-title">显示效果</div>
             <div class="ni-switch-list">
-              <label class="ni-switch-row" id="ni-theme-surface-switch-row">
-                <span class="ni-switch-text">
-                  <span class="ni-switch-label">跟随美化</span>
-                  <span class="ni-switch-desc">底色与文字跟随酒馆页面主题</span>
-                </span>
-                <span class="ni-switch-wrap">
-                  <input type="checkbox" id="ni-theme-surface-follow" style="position:absolute;opacity:0;width:0;height:0">
-                  <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
-                  <span class="ni-switch-txt" id="ni-theme-surface-state">开</span>
-                </span>
-              </label>
               <label class="ni-switch-row" id="ni-theme-borderless-row">
                 <span class="ni-switch-text">
                   <span class="ni-switch-label">去除边框</span>
@@ -1275,7 +1264,7 @@
                 </div>
               </div>
             </div>
-            <div class="ni-theme-hint" id="ni-theme-surface-hint">「跟随美化」开启时，底色与文字跟随酒馆页面，这里不可调整。</div>
+            <div class="ni-theme-hint" id="ni-theme-surface-hint">底色与文字始终使用内置主题配色；切换酒馆页面主题不会影响插件面板。</div>
           </section>
         </div>
       </div>
@@ -1630,7 +1619,8 @@
         </div>
         <div class="ni-pick-bar" id="ni-pick-bar">
           <div class="ni-act-btn ni-pick-btn" id="ni-pop-btn-pick"><span id="ni-pop-pick-lbl">✎ 选取条目注入</span></div>
-          <span class="ni-pick-hint" id="ni-pop-pick-hint">选取当前阶段的一条剧情注入下一轮</span>
+          <div class="ni-act-btn ni-pick-go-btn" id="ni-pop-btn-pick-go">注入选中条目</div>
+          <span class="ni-pick-hint" id="ni-pop-pick-hint">选择当前阶段的剧情条目注入下一轮（可多选）</span>
         </div>
         <div class="ni-judge-bar" id="ni-judge-bar">
           <div class="ni-act-btn ni-judge-btn" id="ni-pop-btn-judge" title="让 AI 对照最近对话判断当前节点是否已经完成（判定只是建议，确认后才会归档）"><span id="ni-pop-judge-lbl">🔍 AI 判定当前节点</span></div>
