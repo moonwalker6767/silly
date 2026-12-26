@@ -308,6 +308,7 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEnabled: false,
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
+    devAiOnly: true,      // 偏差分析/条目判定/推演只读 AI 回复（用户消息多为「继续」类指令）
     rawInjMode: "nodes",  // "nodes"=剧情节点 | "compressed"=压缩原文
     // 玩法模式：只追加一段写作取向提示词，不修改数据
     playMode: NI_PLAY_MODE_DEFAULT,
@@ -1732,6 +1733,8 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devAutoUpdateEnabled = q('#ni-dev-auto-enabled')?.checked ?? (cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
+    const devAiOnlyEl = q('#ni-dev-ai-only');
+    if (devAiOnlyEl) cfg.devAiOnly = devAiOnlyEl.checked;
     cfg.rawInjMode  = niNormalizeRawInjMode(q('#ni-raw-inj-mode')?.value ?? cfg.rawInjMode);
     cfg.playMode = niNormalizePlayMode(q('#ni-play-mode')?.value ?? cfg.playMode ?? DEFAULT_SETTINGS.playMode);
     cfg.playModeCustomPrompt = q('#ni-play-mode-custom')?.value ?? cfg.playModeCustomPrompt ?? '';
@@ -2316,6 +2319,8 @@ function syncSettingsToUI() {
     const devAutoEl = q('#ni-dev-auto-enabled');
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     niSyncDevAutoUI();
+    const devAiOnlyChk = q('#ni-dev-ai-only');
+    if (devAiOnlyChk) devAiOnlyChk.checked = cfg.devAiOnly !== false;
     sv('#ni-raw-inj-mode', cfg.rawInjMode  ?? DEFAULT_SETTINGS.rawInjMode);
     niRenderPlayModeUI();
     niRenderChatSavesUI();
@@ -7830,6 +7835,13 @@ console.log('[NI-TB] 穿书模式模块已加载');
         return JSON.parse(text);
     }
 
+    function niPopTailClip(text, max) {
+        const t = String(text || '').trim();
+        if (t.length <= max) return t;
+        // 保留结尾：事件的发生与结果通常在回复末尾，截头会漏掉刚发生的剧情导致判定滞后。
+        return '……（前略）' + t.slice(-max);
+    }
+
     function niPopBuildJudgePrompt(node, recentText) {
         const lines = [];
         lines.push('你是一名严谨的剧情核对员。请只根据「最近对话」，判断「当前剧情节点」是否已经完成。');
@@ -7840,7 +7852,8 @@ console.log('[NI-TB] 穿书模式模块已加载');
         lines.push('3. 语义等价即可，不要求逐字一致；但 evidence 必须是最近对话里的原文短句。');
         lines.push('4. evidence 为 1–3 条能证明结论的原文摘抄（每条不超过 80 字）；completed=false 时可以是空数组。');
         lines.push('5. 不确定时 completed=false，并在 reason 中说明还缺什么。');
-        lines.push('6. 只输出一个 JSON 对象，不要代码块、不要其他文字。字段：completed（true 或 false）、confidence（"high" | "medium" | "low"）、reason（1–2 句中文理由）、evidence（字符串数组）。');
+        lines.push('6. 若最近对话显示剧情已明显偏离原著、本节点的核心事件已不可能再发生（如关键人物已死亡、离场，或事件前提被推翻），同样判 completed=true，并在 reason 里注明「已偏离」，避免剧情推进被卡住。');
+        lines.push('7. 只输出一个 JSON 对象，不要代码块、不要其他文字。字段：completed（true 或 false）、confidence（"high" | "medium" | "low"）、reason（1–2 句中文理由）、evidence（字符串数组）。');
         lines.push('');
         lines.push('【当前剧情节点】');
         lines.push('标题：' + (node?.title || '（无标题）'));
@@ -7934,11 +7947,21 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (lbl) lbl.textContent = '判定中…';
         niPopJudgeSetHint('AI 正在对照最近对话判断…');
         try {
-            const recentText = msgs.slice(-6).map(m => {
-                let t = String(m.mes).trim();
-                if (t.length > 1600) t = t.slice(0, 1600) + '…（后略）';
-                return (m.is_user ? '[用户] ' : '[AI] ') + t;
-            }).join('\n\n');
+            // 以 AI 回复为主（用户消息多为「继续」类指令，会稀释判定信号），窗口放宽到
+            // 最近 10 条、每条保留结尾 1600 字，总体上限 12000 字。
+            const judgeCfg = (typeof extension_settings !== 'undefined' && extension_settings[EXT_NAME]) || {};
+            const judgeAiOnly = judgeCfg.devAiOnly !== false;
+            const aiMsgs = msgs.filter(m => !m.is_user);
+            const judgeMsgs = (judgeAiOnly && aiMsgs.length >= 2) ? aiMsgs : msgs;
+            const judgeParts = judgeMsgs.slice(-10).map(m => (m.is_user ? '[用户] ' : '[AI] ') + niPopTailClip(m.mes, 1600));
+            let recentText = '';
+            for (let i = judgeParts.length - 1; i >= 0; i--) {
+                recentText = recentText ? judgeParts[i] + '\n\n' + recentText : judgeParts[i];
+                if (recentText.length > 12000 && i > 0) {
+                    recentText = '……（更早的对话略）\n\n' + recentText;
+                    break;
+                }
+            }
             const prompt = niPopBuildJudgePrompt(node, recentText);
             const raw = await callCleanApi([{ role: 'user', content: niApplyUserSubstitution(prompt) }]);
             let data;

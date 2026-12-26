@@ -539,6 +539,13 @@
             </label>
             <button class="ni-btn ni-btn-p ni-btn-sm" id="ni-btn-dev" title="立即分析当前偏差"><i class="ti ti-analyze"></i>立即分析</button>
           </div>
+          <div class="ni-dev-update-row">
+            <span class="ni-dev-update-label"><i class="ti ti-message-chatbot"></i>分析范围</span>
+            <span class="ni-switch-wrap ni-switch-row">
+              <label class="ni-switch-label"><input type="checkbox" id="ni-dev-ai-only"><span class="ni-switch-track"><span class="ni-switch-knob"></span></span><span class="ni-switch-txt">只读 AI 回复</span></label>
+            </span>
+            <span class="ni-desc" style="flex:1;min-width:0;">偏差分析、条目判定与推演只分析 AI 的回复正文；用户消息多为「继续」类指令，混入会拖慢判定。关闭则用户消息也参与分析。</span>
+          </div>
         </div>
         <div id="ni-dev-note" class="ni-dev-note" role="status" aria-live="polite"></div>
         <div id="ni-dev-result-wrap" style="display:none;margin-top:10px;">
