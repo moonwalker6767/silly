@@ -258,7 +258,9 @@ const NI_UPLOAD_LABEL = '点击上传 .txt / .mobi 文件';
 const NI_UPLOAD_HINT = '支持 .txt / .mobi，将按设定大小自动分段';
 
 function niNormalizeRawInjMode(mode) {
-    return mode === 'compressed' ? 'compressed' : DEFAULT_SETTINGS.rawInjMode;
+    // 「压缩原文」直注模式已移除（与剧情节点/向量召回重叠且 token 成本高）；
+    // 保留函数与 rawInjMode 设置键只为兼容旧配置，读取时一律按剧情节点处理。
+    return DEFAULT_SETTINGS.rawInjMode;
 }
 // 通过 Error stack trace 获取当前模块的实际路径
 function _detectExtFolder() {
@@ -322,7 +324,7 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
     devAiOnly: true,      // 留台单条目判定与推演只读 AI 回复；偏差分析始终同时备注 AI 回复与用户输入
-    rawInjMode: "nodes",  // "nodes"=剧情节点 | "compressed"=压缩原文
+    rawInjMode: "nodes",  // 「压缩原文」直注已移除，此键仅为兼容旧配置保留（始终按剧情节点处理）
     // 玩法模式：只追加一段写作取向提示词，不修改数据
     playMode: NI_PLAY_MODE_DEFAULT,
     playModeCustomPrompt: '',
@@ -377,7 +379,7 @@ const DEFAULT_SETTINGS = {
     tbRestoreAfterPluginEnable: false,
     novelLibrary: [],     // 小说快照库 [{name, key, snapshot}]
     // 世界设定注入设置
-    worldSourceMode: 'ext',   // 'ext'=AI生成 | 'lore-ai'=参考世界书再生成 | 'lore'=直接用世界书(不注入)
+    worldSourceMode: 'ext',   // 'ext'=AI生成 | 'lore-ai'=参考世界书再生成（旧 lore 值读取时迁移为 ext）
     charSourceMode: 'ext',    // 角色人设来源，同上
     worldLoreIds:   [],       // 选中的世界书条目 id
     worldInjPos:   2,   // 默认主提示前
@@ -1760,7 +1762,6 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devAutoUpdateEnabled = q('#ni-dev-auto-enabled')?.checked ?? (cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
-    cfg.rawInjMode  = niNormalizeRawInjMode(q('#ni-raw-inj-mode')?.value ?? cfg.rawInjMode);
     cfg.playMode = niNormalizePlayMode(q('#ni-play-mode')?.value ?? cfg.playMode ?? DEFAULT_SETTINGS.playMode);
     cfg.playModeCustomPrompt = q('#ni-play-mode-custom')?.value ?? cfg.playModeCustomPrompt ?? '';
     cfg.chunkKb     = parseInt(q('#ni-chunk-kb')?.value) || DEFAULT_SETTINGS.chunkKb;
@@ -2033,7 +2034,6 @@ function niResolveStageInjectionExecutionPlan(cfg = extension_settings[EXT_NAME]
 }
 
 function niBuildStageInjectionPayloadForPlan(plan, cfg = extension_settings[EXT_NAME] || {}) {
-    const rawMode = niNormalizeRawInjMode(cfg.rawInjMode);
     const runtimeIndex = niBuildStageRuntimeIndex(S);
     const maxTokens = niNormalizeRawInjectionMaxTokens(
         cfg.plotInjMaxTokens,
@@ -2043,25 +2043,11 @@ function niBuildStageInjectionPayloadForPlan(plan, cfg = extension_settings[EXT_
         stageIndices: plan.directStageInjectionStages,
         currentStageIdx: plan.directStageCurrentIdx,
         maxTokens,
-        rawMode,
         getDetailText: si => {
-            const getCompressedChunkText = ci => (S.chunkResults[ci] && S.chunkResults[ci].trim())
-                ? S.chunkResults[ci]
-                : (S.chunks[ci] || '');
             // 穿书模式只发当前正在进行的那个节点；阶段里排在它后面的还没演到。
-            const tbDetail = niBuildTransbookStageDetailText(si, plan.curTbNode, {
-                rawMode,
-                getCompressedChunkText,
-            });
+            const tbDetail = niBuildTransbookStageDetailText(si, plan.curTbNode);
             if (tbDetail != null) return tbDetail;
 
-            if (rawMode === 'compressed') {
-                const chunkIdxSet = runtimeIndex.chunkIdxsByStage[si] || new Set();
-                const texts = [...chunkIdxSet].sort((a, b) => a - b)
-                    .map(getCompressedChunkText)
-                    .filter(text => String(text || '').trim());
-                return texts.length ? `【第 ${si} 阶段压缩原文】\n${texts.join('\n')}` : '';
-            }
             const nodes = runtimeIndex.nodesByStage[si] || { main: [], sub: [], pivot: [] };
             const allNodes = niMergeStageNodes(nodes);
             if (!allNodes.length) return '';
@@ -2440,7 +2426,6 @@ function syncSettingsToUI() {
     const devAutoEl = q('#ni-dev-auto-enabled');
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     niSyncDevAutoUI();
-    sv('#ni-raw-inj-mode', cfg.rawInjMode  ?? DEFAULT_SETTINGS.rawInjMode);
     niRenderPlayModeUI();
     niRenderChatSavesUI();
     niSyncFidelityUI();
@@ -4398,7 +4383,6 @@ function niPostprocessUserSubMessage(messageId) {
 
 function niUpdateVecOffBtn() {
     const btn = q('#ni-vec-off-btn');
-    const modeWrap = q('.ni-stage-inj-mode-wrap');
     const cfg = extension_settings[EXT_NAME] || {};
     const vectorInjectionDisabled = niIsVectorInjectionDisabledByUser(cfg);
     const uiState = niResolveStageInjectionUiState({
@@ -4409,17 +4393,15 @@ function niUpdateVecOffBtn() {
         vecInjDisabled: vectorInjectionDisabled,
     });
     niUpdateStageInjectionBudgetNote();
-    // 无向量数据时隐藏按钮，始终显示未向量注入模式选择器
+    // 无向量数据时隐藏按钮
     if (!uiState.hasAnyVector) {
         if (btn) btn.style.display = 'none';
-        if (modeWrap) modeWrap.style.display = '';
         // 也隐藏补全按钮
         const fb = q('#ni-btn-vec-fill');
         if (fb && !S._vecFillVisible) fb.style.display = 'none';
         return;
     }
     if (!btn) {
-        if (modeWrap) modeWrap.style.display = '';
         return;
     }
     // 顶部模式只跟随当前启用阶段，已关闭阶段残留的向量数据不应影响显示。
@@ -4427,8 +4409,6 @@ function niUpdateVecOffBtn() {
     const disabled = vectorInjectionDisabled;
     btn.classList.toggle('active', disabled);
     btn.title = disabled ? '向量化注入已关闭（点击重新启用）' : '关闭向量化注入（有向量数据但暂不调用）';
-    // 只要当前有未向量阶段参与注入，就保留其模式选择器；混合阶段可同时显示两种控制。
-    if (modeWrap) modeWrap.style.display = uiState.showRawMode ? '' : 'none';
     // 有向量数据时，异步检查是否有缺失块，有才显示补全按钮
     if (!S._vecRunning) niCheckFillBtnVisibility();
 }
@@ -4918,10 +4898,6 @@ async function onPromptReady(eventData) {
 
     // ② 阶段剧情注入
     if (directStageInjectionStages.length) {
-        const rawMode = niNormalizeRawInjMode(cfg.rawInjMode);
-        if (rawMode === 'compressed') {
-            await niEnsureChunksLoaded();
-        }
         const maxTokens = niNormalizeRawInjectionMaxTokens(
             cfg.plotInjMaxTokens,
             DEFAULT_SETTINGS.plotInjMaxTokens,
@@ -5564,12 +5540,8 @@ jQuery(async () => {
     });
     $app.on('input change', '#ni-inj-depth, #ni-recall-topk, #ni-recall-thresh, #ni-vec-msg-tag, #ni-vec-msg-count, #ni-vec-inj-pos, #ni-vec-inj-role, #ni-char-inj-pos, #ni-char-inj-depth, #ni-char-inj-role, #ni-plot-inj-pos, #ni-plot-inj-depth, #ni-plot-inj-role, #ni-plot-inj-max-tokens, #ni-dev-inj-pos, #ni-dev-inj-depth, #ni-dev-inj-role, #ni-dev-inj-max-tokens, #ni-global-head-inj-pos, #ni-global-head-inj-depth, #ni-global-head-inj-role, #ni-global-tail-inj-pos, #ni-global-tail-inj-depth, #ni-global-tail-inj-role', () => niSaveSettings());
     $app.on('input change', '#ni-plot-inj-max-tokens', () => niUpdateStageInjectionBudgetNote());
-    $app.on('input change', '#ni-raw-inj-mode', async function() {
-        const cfg = extension_settings[EXT_NAME] || {};
-        cfg.rawInjMode = niNormalizeRawInjMode(this.value);
-        saveSettingsDebounced();
-        await niBuildStagesWithChunksIfNeeded();
-    }); // 直接采用本次选择，切换后立即刷新 token 估算与注入模式
+    // 「压缩原文」直注模式（rawInjMode）已移除：注入始终用剧情节点；
+    // niNormalizeRawInjMode / niBuildStagesWithChunksIfNeeded 仅为兼容旧配置保留。
 
     // 玩法模式：切换后立刻刷新说明 / 预览，并同步到「注入一览 · 即将注入」
     $app.on('change', '#ni-play-mode', function() {
@@ -6798,7 +6770,6 @@ window.niSaveSettings = function () {
     cfg.tbOngoingPrompt  = document.getElementById('ni-tb-ongoing-prompt')?.value || cfg.tbOngoingPrompt;
     cfg.tbDisplayStatusbar = document.getElementById('ni-tb-display-statusbar')?.checked ?? cfg.tbDisplayStatusbar;
     cfg.tbDisplayPopup     = document.getElementById('ni-tb-display-popup')?.checked     ?? cfg.tbDisplayPopup;
-    cfg.tbLightRecallMode  = document.getElementById('ni-tb-light-recall-mode')?.checked ?? cfg.tbLightRecallMode;
     cfg.tbSpoilerGate      = document.getElementById('ni-tb-spoiler-gate')?.checked ?? cfg.tbSpoilerGate;
     cfg.tbImmersionMode    = document.getElementById('ni-tb-immersion-mode')?.checked ?? cfg.tbImmersionMode;
     cfg.tbImmersionPrompt  = document.getElementById('ni-tb-immersion-prompt')?.value || cfg.tbImmersionPrompt || TB_DEFAULT_IMMERSION_PROMPT;
@@ -6821,8 +6792,6 @@ const _niSyncSettingsToUIPatched = function () {
     if (statusbarChkSync) statusbarChkSync.checked = !!cfg.tbDisplayStatusbar;
     const popupChkSync = document.getElementById('ni-tb-display-popup');
     if (popupChkSync) popupChkSync.checked = !!cfg.tbDisplayPopup;
-    const lightRecallModeChkSync = document.getElementById('ni-tb-light-recall-mode');
-    if (lightRecallModeChkSync) lightRecallModeChkSync.checked = !!cfg.tbLightRecallMode;
     const spoilerGateChkSync = document.getElementById('ni-tb-spoiler-gate');
     if (spoilerGateChkSync) spoilerGateChkSync.checked = cfg.tbSpoilerGate !== false;
     const immersionModeChkSync = document.getElementById('ni-tb-immersion-mode');

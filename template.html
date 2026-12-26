@@ -641,22 +641,6 @@
           <div class="ni-field" style="margin-top:10px;margin-bottom:0">
             <div style="display:flex;align-items:center;justify-content:space-between">
               <label style="display:flex;align-items:center;gap:5px">
-                <i class="ti ti-filter" style="font-size:12px"></i>轻量化召回
-                <span style="font-size:10px;color:var(--color-text-secondary);font-weight:400">按当前节点裁切未来内容</span>
-              </label>
-              <label class="ni-toggle-wrap">
-                <input type="checkbox" id="ni-tb-light-recall-mode">
-                <span class="ni-cfg-chk"><i class="ti ti-check"></i></span>
-              </label>
-            </div>
-            <div style="font-size:11px;color:var(--color-text-secondary);margin-top:6px;line-height:1.6">
-              ① 开启后，向量召回会以当前快穿节点的时间、标题和所在段落为锚点，优先保留节点附近的压缩原文。<br>
-              ② 明显晚于当前节点的后续段落会被裁掉，减少剧透和剧情抢跑；不会重新向量化，也不会修改原文数据。
-            </div>
-          </div>
-          <div class="ni-field" style="margin-top:10px;margin-bottom:0">
-            <div style="display:flex;align-items:center;justify-content:space-between">
-              <label style="display:flex;align-items:center;gap:5px">
                 <i class="ti ti-shield-lock" style="font-size:12px"></i>防剧透硬闸门
                 <span style="font-size:10px;color:var(--color-text-secondary);font-weight:400">默认开 · 按当前节点划线</span>
               </label>
@@ -666,9 +650,9 @@
               </label>
             </div>
             <div style="font-size:11px;color:var(--color-text-secondary);margin-top:6px;line-height:1.6">
-              ① 开启后，穿书模式下的向量召回不会取当前节点之后的内容——不必再单独开「轻量化召回」。<br>
+              ① 开启后，穿书模式下的向量召回会以当前节点的时间、标题和所在段落为锚点，只取当前节点之前（或所在段落）的内容，明显晚于当前节点的后续段落会被裁掉。<br>
               ② 在留台单里选到当前节点之后的条目时，会先提示“这部分剧情还没发生”，确认后才注入。<br>
-              ③ 关掉后回到按阶段边界的老行为（仍有「轻量化召回」可用）。
+              ③ 关掉后回到按阶段边界的老行为。
             </div>
           </div>
         </div>
@@ -1167,6 +1151,9 @@
           <small id="ni-play-mode-hint">—</small>
         </div>
         <div class="ni-hint-box" id="ni-play-mode-desc"></div>
+        <div class="ni-hint-box" style="margin-top:6px">
+          玩法模式只追加一段写作方向提示词，不会注入任何数据；需要把剧情、人物、名场面等数据约束进上下文时，用下方的「原著还原」或注入设置里的对应模块。
+        </div>
         <div class="ni-field" id="ni-play-mode-custom-wrap" style="display:none">
           <label for="ni-play-mode-custom">自定义模式提示词</label>
           <textarea id="ni-play-mode-custom" class="ni-pt-textarea" rows="3" placeholder="写下你想要的玩法方向，例如：这一轮以经营客栈为主…"></textarea>
@@ -1483,15 +1470,8 @@
             <textarea id="ni-stage-pt-content" class="ni-pt-textarea" spellcheck="false"></textarea>
           </div>
         </div>
-        <div class="ni-hint-box"><i class="ti ti-info-circle"></i>已向量＋开启 → 语义向量召回；未向量＋开启 → 按右侧「未向量注入」模式注入；关闭 → 完全跳过。</div>
+        <div class="ni-hint-box"><i class="ti ti-info-circle"></i>已向量＋开启 → 语义向量召回；未向量＋开启 → 注入该阶段的剧情节点与概括；关闭 → 完全跳过。</div>
         <div class="ni-stage-bulk-row">
-          <div class="ni-stage-inj-mode-wrap">
-            <label class="ni-stage-inj-mode-lbl">未向量注入</label>
-            <select id="ni-raw-inj-mode" class="ni-stage-inj-mode-sel">
-              <option value="nodes" selected>剧情节点</option>
-              <option value="compressed">压缩原文</option>
-            </select>
-          </div>
           <button class="ni-bulk-btn on" id="ni-stage-enable-all" title="开启所有阶段"><i class="ti ti-check"></i>全部开启</button>
           <button class="ni-bulk-btn off" id="ni-stage-disable-all" title="关闭所有阶段"><i class="ti ti-x"></i>全部关闭</button>
         </div>
