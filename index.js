@@ -308,7 +308,7 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEnabled: false,
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
-    devAiOnly: true,      // 偏差分析/条目判定/推演只读 AI 回复（用户消息多为「继续」类指令）
+    devAiOnly: true,      // 留台单条目判定与推演只读 AI 回复；偏差分析始终同时备注 AI 回复与用户输入
     rawInjMode: "nodes",  // "nodes"=剧情节点 | "compressed"=压缩原文
     // 玩法模式：只追加一段写作取向提示词，不修改数据
     playMode: NI_PLAY_MODE_DEFAULT,
@@ -1733,8 +1733,6 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devAutoUpdateEnabled = q('#ni-dev-auto-enabled')?.checked ?? (cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
-    const devAiOnlyEl = q('#ni-dev-ai-only');
-    if (devAiOnlyEl) cfg.devAiOnly = devAiOnlyEl.checked;
     cfg.rawInjMode  = niNormalizeRawInjMode(q('#ni-raw-inj-mode')?.value ?? cfg.rawInjMode);
     cfg.playMode = niNormalizePlayMode(q('#ni-play-mode')?.value ?? cfg.playMode ?? DEFAULT_SETTINGS.playMode);
     cfg.playModeCustomPrompt = q('#ni-play-mode-custom')?.value ?? cfg.playModeCustomPrompt ?? '';
@@ -2319,8 +2317,6 @@ function syncSettingsToUI() {
     const devAutoEl = q('#ni-dev-auto-enabled');
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     niSyncDevAutoUI();
-    const devAiOnlyChk = q('#ni-dev-ai-only');
-    if (devAiOnlyChk) devAiOnlyChk.checked = cfg.devAiOnly !== false;
     sv('#ni-raw-inj-mode', cfg.rawInjMode  ?? DEFAULT_SETTINGS.rawInjMode);
     niRenderPlayModeUI();
     niRenderChatSavesUI();
