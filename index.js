@@ -257,11 +257,6 @@ const NI_UPLOAD_ACCEPT = '.txt,.mobi';
 const NI_UPLOAD_LABEL = '点击上传 .txt / .mobi 文件';
 const NI_UPLOAD_HINT = '支持 .txt / .mobi，将按设定大小自动分段';
 
-function niNormalizeRawInjMode(mode) {
-    // 「压缩原文」直注模式已移除（与剧情节点/向量召回重叠且 token 成本高）；
-    // 保留函数与 rawInjMode 设置键只为兼容旧配置，读取时一律按剧情节点处理。
-    return DEFAULT_SETTINGS.rawInjMode;
-}
 // 通过 Error stack trace 获取当前模块的实际路径
 function _detectExtFolder() {
     try {
@@ -324,7 +319,6 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
     devAiOnly: true,      // 留台单条目判定与推演只读 AI 回复；偏差分析始终同时备注 AI 回复与用户输入
-    rawInjMode: "nodes",  // 「压缩原文」直注已移除，此键仅为兼容旧配置保留（始终按剧情节点处理）
     // 玩法模式：只追加一段写作取向提示词，不修改数据
     playMode: NI_PLAY_MODE_DEFAULT,
     playModeCustomPrompt: '',
@@ -774,7 +768,6 @@ function niLoadSettings() {
         }).catch(() => {});
     }
 }
-
 
 // ============================================================
 // 服务端文件存储
@@ -1969,12 +1962,6 @@ function niBuildWorldLoreText() {
     return niBuildLorebookText(niLoreEntries(), cfg.worldLoreIds || [], { header: '角色卡世界书·世界设定' });
 }
 
-function niBuildStyleLoreText() {
-    const cfg = extension_settings[EXT_NAME] || {};
-    if (cfg.styleSourceMode !== 'direct') return '';
-    return niBuildLorebookText(niStylePickerEntries(), cfg.styleLoreIds || [], { header: '文风要求' });
-}
-
 function niBuildCharLoreText() {
     const cfg = extension_settings[EXT_NAME] || {};
     return niBuildLorebookText(niLoreEntries(), cfg.charLoreIds || [], { header: '角色卡世界书·角色人设' });
@@ -2696,7 +2683,6 @@ function niTogglePrompt() {
 }
 window.niTogglePrompt = niTogglePrompt;
 
-
 // ============================================================
 // 全局提示词面板
 // ============================================================
@@ -2763,7 +2749,6 @@ function niToggleStagePrompt() {
     }
 }
 window.niToggleStagePrompt = niToggleStagePrompt;
-
 
 // 并发信号量 — 限制同时进行的 API 请求数，防止触发并发限制
 // ============================================================
@@ -5285,8 +5270,6 @@ jQuery(async () => {
         });
     }
 
-
-
     // ── 用 jQuery 事件绑定替代模板中的 inline handlers ──────────
     const $app = $('#ni-app');
     q('#ni-fi')?.setAttribute('accept', NI_UPLOAD_ACCEPT);
@@ -5540,8 +5523,6 @@ jQuery(async () => {
     });
     $app.on('input change', '#ni-inj-depth, #ni-recall-topk, #ni-recall-thresh, #ni-vec-msg-tag, #ni-vec-msg-count, #ni-vec-inj-pos, #ni-vec-inj-role, #ni-char-inj-pos, #ni-char-inj-depth, #ni-char-inj-role, #ni-plot-inj-pos, #ni-plot-inj-depth, #ni-plot-inj-role, #ni-plot-inj-max-tokens, #ni-dev-inj-pos, #ni-dev-inj-depth, #ni-dev-inj-role, #ni-dev-inj-max-tokens, #ni-global-head-inj-pos, #ni-global-head-inj-depth, #ni-global-head-inj-role, #ni-global-tail-inj-pos, #ni-global-tail-inj-depth, #ni-global-tail-inj-role', () => niSaveSettings());
     $app.on('input change', '#ni-plot-inj-max-tokens', () => niUpdateStageInjectionBudgetNote());
-    // 「压缩原文」直注模式（rawInjMode）已移除：注入始终用剧情节点；
-    // niNormalizeRawInjMode / niBuildStagesWithChunksIfNeeded 仅为兼容旧配置保留。
 
     // 玩法模式：切换后立刻刷新说明 / 预览，并同步到「注入一览 · 即将注入」
     $app.on('change', '#ni-play-mode', function() {
