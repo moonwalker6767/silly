@@ -1177,6 +1177,97 @@
         </div>
       </div>
 
+      <!-- 原著还原引擎：额外模式，从已清洗数据本地计算约束，随注入一起发送 -->
+      <div class="ni-card" id="ni-fidelity-card">
+        <div class="ni-ctitle ni-ctitle-toggle" id="ni-fidelity-toggle-head" style="cursor:pointer;user-select:none;">
+          <span class="ni-ctitle-label"><i class="ti ti-book-2"></i>原著还原</span>
+          <i class="ti ti-chevron-down" id="ni-fidelity-chevron" style="margin-left:auto;font-size:14px;color:var(--color-text-tertiary);transition:transform .2s;"></i>
+        </div>
+        <div id="ni-fidelity-body" style="display:none">
+          <p class="ni-desc">从已清洗的原文与剧情节点本地计算四种约束，随每轮注入一起发送，不额外调用 API。适合原著党玩法：防 OOC、防老熟人演成初见、防伏笔烂尾、保留名场面笔触。</p>
+          <div class="ni-switch-list">
+            <label class="ni-switch-row">
+              <span class="ni-switch-text">
+                <span class="ni-switch-label">启用原著还原</span>
+                <span class="ni-switch-desc">总开关：关闭时以下子项全部不注入</span>
+              </span>
+              <span class="ni-switch-wrap">
+                <input type="checkbox" id="ni-fidelity-chk" style="position:absolute;opacity:0;width:0;height:0">
+                <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                <span class="ni-switch-txt" id="ni-fidelity-state">关</span>
+              </span>
+            </label>
+            <label class="ni-switch-row">
+              <span class="ni-switch-text">
+                <span class="ni-switch-label">伏笔雷达</span>
+                <span class="ni-switch-desc">追踪 branch_links 里的【伏笔】标记，未回收的随轮注入，防提前揭晓、防烂尾</span>
+              </span>
+              <span class="ni-switch-wrap">
+                <input type="checkbox" id="ni-fid-foreshadow-chk" style="position:absolute;opacity:0;width:0;height:0">
+                <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                <span class="ni-switch-txt" id="ni-fid-foreshadow-state">开</span>
+              </span>
+            </label>
+            <label class="ni-switch-row">
+              <span class="ni-switch-text">
+                <span class="ni-switch-label">角色原声台词</span>
+                <span class="ni-switch-desc">人设附带 2-3 句原著标志性对白，防 OOC</span>
+              </span>
+              <span class="ni-switch-wrap">
+                <input type="checkbox" id="ni-fid-voice-chk" style="position:absolute;opacity:0;width:0;height:0">
+                <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                <span class="ni-switch-txt" id="ni-fid-voice-state">开</span>
+              </span>
+            </label>
+            <label class="ni-switch-row">
+              <span class="ni-switch-text">
+                <span class="ni-switch-label">核心关系网</span>
+                <span class="ni-switch-desc">常驻人物关系总表，防止把老熟人演成初见</span>
+              </span>
+              <span class="ni-switch-wrap">
+                <input type="checkbox" id="ni-fid-relgraph-chk" style="position:absolute;opacity:0;width:0;height:0">
+                <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                <span class="ni-switch-txt" id="ni-fid-relgraph-state">开</span>
+              </span>
+            </label>
+            <label class="ni-switch-row">
+              <span class="ni-switch-text">
+                <span class="ni-switch-label">名场面原文节选</span>
+                <span class="ni-switch-desc">当前节点为 pivot/星标时，附一段原著原文供参考笔触</span>
+              </span>
+              <span class="ni-switch-wrap">
+                <input type="checkbox" id="ni-fid-pivot-prose-chk" style="position:absolute;opacity:0;width:0;height:0">
+                <span class="ni-switch-track"><span class="ni-switch-knob"></span></span>
+                <span class="ni-switch-txt" id="ni-fid-pivot-prose-state">开</span>
+              </span>
+            </label>
+          </div>
+          <div class="ni-field">
+            <label for="ni-relgraph-custom">关系网补充条目（每行一条：A ↔ B：描述）</label>
+            <textarea id="ni-relgraph-custom" class="ni-pt-textarea" rows="3" placeholder="例如：林晚 ↔ 沈青：大学同窗，一起创办了工作室"></textarea>
+          </div>
+          <div class="ni-field-label">关系网预览</div>
+          <pre id="ni-relgraph-preview" class="ni-relgraph-preview"></pre>
+          <div class="ni-field-label">伏笔雷达预览</div>
+          <div id="ni-foreshadow-list"></div>
+          <div class="ni-field">
+            <label for="ni-prequel-title">前作书名（写系列第二部时填）</label>
+            <input type="text" id="ni-prequel-title" placeholder="例如：魔道祖师">
+          </div>
+          <div class="ni-prequel-actions">
+            <button class="ni-btn ni-btn-ghost ni-btn-inline" id="ni-prequel-btn-distill" type="button">蒸馏导出</button>
+            <button class="ni-btn ni-btn-ghost ni-btn-inline" id="ni-prequel-btn-ai" type="button">AI 生成</button>
+            <button class="ni-btn ni-btn-ghost ni-btn-inline" id="ni-prequel-btn-import" type="button">导入 JSON</button>
+            <button class="ni-btn ni-btn-ghost ni-btn-inline" id="ni-prequel-btn-clear" type="button">清空</button>
+            <input type="file" id="ni-prequel-file" accept=".json,.txt" hidden>
+          </div>
+          <div class="ni-field">
+            <label for="ni-prequel-text">前作遗产账本（JSON 或自由文本）</label>
+            <textarea id="ni-prequel-text" class="ni-pt-textarea" rows="5" placeholder="粘贴前作大纲/百科简介后点「AI 生成」；或直接导入 .ni-prequel.json"></textarea>
+          </div>
+        </div>
+      </div>
+
       <div class="ni-card" id="ni-theme-card">
         <div class="ni-ctitle ni-ctitle-toggle" id="ni-theme-toggle-head" style="cursor:pointer;user-select:none;">
           <span class="ni-ctitle-label"><i class="ti ti-palette"></i>外观配色</span>
