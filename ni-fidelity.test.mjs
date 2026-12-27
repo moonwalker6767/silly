@@ -12,6 +12,11 @@ import {
     niExtractPivotProseSlice,
     niExtractCharacterVoiceLines,
 } from './lib/novel-fidelity.js';
+import {
+    niBuildDevChatEntriesText,
+    NI_DEV_CURRENT_TEXT_LIMIT,
+    niBuildDeviationFactsContextText,
+} from './lib/story-data.js';
 
 // ── 测试数据：两阶段、带【伏笔】与 pivot 节点 ──
 const mkState = () => ({
@@ -121,6 +126,45 @@ t('原声台词抽取（名字+引号）', () => {
     const lines = niExtractCharacterVoiceLines(mkState(), mkState().characters[0], { maxLines: 3, maxTotalChars: 130 });
     assert.ok(Array.isArray(lines));
     assert.ok(lines.some(l => l.includes('撒野') || l.includes('骗我')), JSON.stringify(lines));
+});
+
+// ── 偏差分析输入预算 ──
+const mkEntry = (floor, chars) => ({ floor, role: 'AI', text: '第'.repeat(chars) });
+
+t('偏差正文：楼数多时总长仍硬封顶在 30000 字', () => {
+    // 300 楼 × 每楼 1000 字：旧实现会放大到 300×180=54000 字，新实现必须 ≤ 30000
+    const entries = Array.from({ length: 300 }, (_, i) => mkEntry(i + 1, 1000));
+    const text = niBuildDevChatEntriesText(entries, NI_DEV_CURRENT_TEXT_LIMIT);
+    assert.ok(text.length <= NI_DEV_CURRENT_TEXT_LIMIT, `实际 ${text.length} 字`);
+    // 每一楼都应保留（逐楼压缩而非整体截断），楼层号连续可查
+    assert.ok(text.includes('【第 1 楼】'));
+    assert.ok(text.includes('【第 300 楼】'));
+});
+
+t('偏差正文：楼数少时每楼保底不受影响', () => {
+    const entries = [mkEntry(1, 3000), mkEntry(2, 3000)];
+    const text = niBuildDevChatEntriesText(entries, NI_DEV_CURRENT_TEXT_LIMIT);
+    assert.ok(text.length <= NI_DEV_CURRENT_TEXT_LIMIT);
+    assert.ok(text.includes('【第 2 楼】'));
+});
+
+t('偏差事实快照：超长时封顶并保留较新事实', () => {
+    const facts = Array.from({ length: 200 }, (_, i) => ({
+        id: `f${i + 1}`, kind: 'plot', text: `事实${i + 1}：` + '内容'.repeat(10), sourceFloor: i + 1, updatedFloor: i + 1,
+    }));
+    const text = niBuildDeviationFactsContextText(facts, { charLimit: 6000 });
+    assert.ok(text.length <= 7000, `实际 ${text.length} 字`);
+    // 保留的是楼层靠后的（更新）事实
+    assert.match(text, /f200/);
+    assert.ok(!text.includes('"f1",'), '最早的事实应被省略');
+    assert.match(text, /仍然有效/);
+});
+
+t('偏差事实快照：未超限时原样全量输出', () => {
+    const facts = [{ id: 'f1', kind: 'plot', text: '林晚加入青云宗', sourceFloor: 3 }];
+    const text = niBuildDeviationFactsContextText(facts);
+    assert.match(text, /f1/);
+    assert.match(text, /林晚加入青云宗/);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
