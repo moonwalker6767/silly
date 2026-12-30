@@ -7042,6 +7042,28 @@ jQuery(document).ready(function () {
     eventSource.on(event_types.MESSAGE_RECEIVED, () => niTbUnpinView());
     eventSource.on(event_types.MESSAGE_SENT,     () => niTbUnpinView());
 
+    // 楼层删除 / 重新生成 / 改写后核对 AI 判定归档的依据：依据楼层没了就恢复为未完成
+    //（MESSAGE_DELETED 的参数是删除后的总条数，这里用不到，直接按当前对话全量核对）
+    let _niTbEvidenceTimer = 0;
+    const niTbCheckArchiveEvidence = () => {
+        clearTimeout(_niTbEvidenceTimer);
+        _niTbEvidenceTimer = setTimeout(async () => {
+            if (!extension_settings[EXT_NAME]?.transBookMode) return;
+            if (typeof window.niTbValidateArchiveEvidence !== 'function') return;
+            try {
+                const titles = await window.niTbValidateArchiveEvidence();
+                if (titles?.length && typeof window.niPopNotifyArchiveInvalidated === 'function') {
+                    window.niPopNotifyArchiveInvalidated(titles);
+                }
+            } catch (e) {
+                console.warn('[NI] 核对归档依据失败:', e);
+            }
+        }, 800);
+    };
+    [event_types.MESSAGE_DELETED, event_types.MESSAGE_SWIPED, event_types.MESSAGE_EDITED]
+        .filter(Boolean)
+        .forEach(ev => eventSource.on(ev, niTbCheckArchiveEvidence));
+
     // 切换对话：重置状态，重新加载
     eventSource.on(event_types.CHAT_CHANGED, () => {
         document.getElementById('ni-storybar')?.remove();
@@ -7334,6 +7356,11 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const isActive = gi === curIdx;
             const devStatus = niPopNodeDevStatus(n);
             const statusTitle = { done: '已归档', triggered: '偏差档案中已出现这段情节', blocked: '偏差档案中出现了让它难以再发生的事实', pending: '尚未触发' }[devStatus];
+            // AI 判定归档的节点：把依据楼层挂在状态提示上，方便回查
+            const archiveEvidence = isDone ? window._niS?.tbNodeDoneEvidence?.[n.id] : null;
+            const evidenceTitle = (archiveEvidence && Array.isArray(archiveEvidence.floors) && archiveEvidence.floors.length)
+                ? '（AI 判定依据：' + archiveEvidence.floors.map(f => '第 ' + f + ' 楼').join('、') + '；这些楼层被删除或改写后自动恢复为未完成）'
+                : '';
             const devLabel = { done: '已归档', triggered: '已触发', blocked: '受阻', pending: '待触发' }[devStatus];
 
             const g = document.createElement('div');
@@ -7349,14 +7376,14 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
                 '<span class="ni-nr-title-blk">' +
                   '<span class="ni-nr-title">' + niPopEsc(n.title) + '</span>' +
-                  '<span class="ni-nr-dev ni-nr-dev-' + devStatus + '" title="' + statusTitle + '">' + devLabel + '</span>' +
+                  '<span class="ni-nr-dev ni-nr-dev-' + devStatus + '" title="' + statusTitle + niPopEsc(evidenceTitle) + '">' + devLabel + '</span>' +
                   (n.time || n.location ? '<div class="ni-nr-meta">' +
                     (n.time     ? '<span class="ni-nr-meta-item">🕐 ' + niPopEsc(n.time)     + '</span>' : '') +
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
                   '</div>' : '') +
                 '</span>' +
                 (pickable ? '<span class="ni-nr-pick-go">' + (picked ? '已选 ✓' : '选择') + '</span>' : (_popPickMode && n.locked ? '<span class="ni-nr-pick-go ni-nr-pick-locked">未解锁</span>' : '')) +
-                '<span class="ni-nr-status" title="' + statusTitle + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
+                '<span class="ni-nr-status" title="' + statusTitle + niPopEsc(evidenceTitle) + '"><span class="ni-nr-chk' + (isDone ? ' checked' : '') + '" id="ni-pop-chk'+gi+'">' + niPopStatusIcon(devStatus) + '</span></span>';
 
             row.title = _popPickMode ? (n.locked ? '该条目尚未解锁，无法选取' : (picked ? '点击取消选择这条剧情' : '点击选择这条剧情（可多选）')) : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
             row.addEventListener('click', function(e) {
@@ -7855,6 +7882,18 @@ console.log('[NI-TB] 穿书模式模块已加载');
     }
     window.niPopOpen  = niPopOpen;
     window.niPopClose = niPopClose;
+    // 楼层删除 / 改写导致 AI 判定归档失效时，由主模块调用：刷新留台单并提示
+    window.niPopNotifyArchiveInvalidated = function (titles) {
+        const list = (Array.isArray(titles) ? titles : []).filter(Boolean);
+        if (!list.length) return;
+        const msg = '判定依据的楼层已删除或改写，「' + list.join('」「') + '」已恢复为未完成';
+        console.log('[NI] ' + msg);
+        _popPickNotice = msg;
+        if (_popOpen) {
+            niPopRender();
+            niPopJudgeSetHint(msg, 'err');
+        }
+    };
 
     // ── 显示/隐藏浮动按钮──
     function niPopSetVisible(show) {
@@ -8211,6 +8250,22 @@ console.log('[NI-TB] 穿书模式模块已加载');
         return '……（前略）' + t.slice(-max);
     }
 
+    // 判定依据文本归一化：忽略空白与标点，便于在楼层里定位原文片段
+    function niPopNormEvidence(text) {
+        return String(text ?? '').toLowerCase()
+            .replace(/[\s，。！？；：、“”‘’（）()《》【】\[\]…—,.!?;:'"_\-·~～]+/g, '');
+    }
+
+    // AI 没给出可定位原文时，用最新楼层的结尾片段做兜底依据（楼层被删/改写后同样能发现）
+    function niPopFloorSnippet(mes) {
+        const t = String(mes || '').trim().replace(/\s+/g, ' ');
+        return t.length > 60 ? t.slice(-60) : t;
+    }
+
+    function niPopFloorLabel(floor) {
+        return floor == null ? '未定位到楼层' : `第 ${floor} 楼`;
+    }
+
     function niPopBuildJudgePrompt(node, recentText) {
         const lines = [];
         lines.push('你是一名严谨的剧情核对员。请只根据「最近对话」，判断「当前剧情节点」是否已经完成。');
@@ -8251,13 +8306,22 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (!box) return;
         const ok = !!d.completed;
         const confLbl = { high: '高', medium: '中', low: '低' }[String(d.confidence || '').toLowerCase()] || '';
-        const ev = Array.isArray(d.evidence) ? d.evidence.slice(0, 5) : [];
+        const ev = Array.isArray(d.evidenceItems) && d.evidenceItems.length
+            ? d.evidenceItems.slice(0, 5)
+            : (Array.isArray(d.evidence) ? d.evidence.slice(0, 5).map(text => ({ text, floor: null })) : []);
         let html = '';
         html += '<div class="ni-jr-hd ' + (ok ? 'done' : 'todo') + '">' + (ok ? '✅ AI 判定：已完成「' : '⏳ AI 判定：尚未完成「') + niPopEsc(d.title) + '」</div>';
         if (confLbl) html += '<div class="ni-jr-conf">置信度：' + confLbl + '</div>';
         if (d.reason) html += '<div class="ni-jr-reason">' + niPopEsc(d.reason) + '</div>';
         if (ev.length) {
-            html += '<div class="ni-jr-ev-title">原文依据</div><ul class="ni-jr-ev">' + ev.map(s => '<li>「' + niPopEsc(s) + '」</li>').join('') + '</ul>';
+            html += '<div class="ni-jr-ev-title">原文依据（楼层）</div><ul class="ni-jr-ev">' + ev.map(item =>
+                '<li>「' + niPopEsc(item.text) + '」<span class="ni-jr-ev-floor">' + niPopEsc(niPopFloorLabel(item.floor)) + '</span></li>'
+            ).join('') + '</ul>';
+        }
+        if (ok) {
+            const floors = Array.isArray(d.evidenceFloors) ? d.evidenceFloors : [];
+            html += '<div class="ni-jr-note">确认归档后会记住这些楼层作为依据' + (floors.length ? '（' + floors.map(niPopFloorLabel).join('、') + '）' : '') +
+                '；之后这些楼层被删除、重新生成或改写，判定会自动失效，节点恢复为未完成。</div>';
         }
         html += '<div class="ni-jr-foot">';
         if (ok) html += '<button type="button" class="ni-jr-act primary" id="ni-pop-judge-apply">✓ 确认归档这条节点</button>';
@@ -8283,10 +8347,17 @@ console.log('[NI-TB] 穿书模式模块已加载');
         const applyBtn = q('ni-pop-judge-apply');
         if (applyBtn) applyBtn.classList.add('loading');
         try {
-            await window.niTbToggleCheck(gi, allNodes);
+            await window.niTbToggleCheck(gi, allNodes, {
+                evidence: {
+                    floors: Array.isArray(judge.evidenceFloors) ? judge.evidenceFloors : [],
+                    snippets: Array.isArray(judge.evidenceSnippets) ? judge.evidenceSnippets : [],
+                    at: Date.now(),
+                },
+            });
             niPopClearJudgeResult();
             niPopRender();
-            niPopJudgeSetHint('已归档「' + (judge.title || '该节点') + '」', 'ok');
+            niPopJudgeSetHint('已归档「' + (judge.title || '该节点') + '」' +
+                (Array.isArray(judge.evidenceFloors) && judge.evidenceFloors.length ? '，依据 ' + judge.evidenceFloors.map(niPopFloorLabel).join('、') : ''), 'ok');
         } catch (e) {
             console.warn('[NI] AI 判定后归档失败:', e);
             niPopJudgeSetHint('归档失败：' + String((e && e.message) || e || '未知错误'), 'err');
@@ -8336,7 +8407,11 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (node.done) { if (!auto) niPopJudgeSetHint('当前阶段已全部归档，没有待判定的节点', 'ok'); return; }
         if (node.locked) { if (!auto) niPopJudgeSetHint('当前节点被锁定，不能判定归档', 'err'); return; }
         const ctx = (typeof getContext === 'function') ? getContext() : null;
-        const msgs = (ctx?.chat || []).filter(m => m.mes && String(m.mes).trim());
+        // 带楼层号的对话列表：判定依据要标注到具体楼层，归档后据此判断楼层是否被删/改写
+        const allFloors = Array.isArray(ctx?.chat) ? ctx.chat : [];
+        const msgs = allFloors
+            .map((m, floor) => ({ m, floor }))
+            .filter(({ m }) => m?.mes && String(m.mes).trim());
         if (!msgs.length) { if (!auto) niPopJudgeSetHint('还没有对话记录，无法判定', 'err'); return; }
 
         // 自动判定防重：以触发楼层号 + 该楼层内容长度为指纹，同一楼层只判一次；
@@ -8368,9 +8443,9 @@ console.log('[NI-TB] 穿书模式模块已加载');
             // 最近 10 条、每条保留结尾 1600 字，总体上限 12000 字。
             const judgeCfg = (typeof extension_settings !== 'undefined' && extension_settings[EXT_NAME]) || {};
             const judgeAiOnly = judgeCfg.devAiOnly !== false;
-            const aiMsgs = msgs.filter(m => !m.is_user);
+            const aiMsgs = msgs.filter(({ m }) => !m.is_user);
             const judgeMsgs = (judgeAiOnly && aiMsgs.length >= 2) ? aiMsgs : msgs;
-            const judgeParts = judgeMsgs.slice(-10).map(m => (m.is_user ? '[用户] ' : '[AI] ') + niPopTailClip(m.mes, 1600));
+            const judgeParts = judgeMsgs.slice(-10).map(({ m }) => (m.is_user ? '[用户] ' : '[AI] ') + niPopTailClip(m.mes, 1600));
             let recentText = '';
             for (let i = judgeParts.length - 1; i >= 0; i--) {
                 recentText = recentText ? judgeParts[i] + '\n\n' + recentText : judgeParts[i];
@@ -8390,12 +8465,33 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const evidence = (Array.isArray(data.evidence) ? data.evidence : (typeof data.evidence === 'string' ? [data.evidence] : []))
                 .map(s => String(s || '').trim()).filter(Boolean).slice(0, 5)
                 .map(s => s.length > 300 ? s.slice(0, 300) + '…' : s);
+            // 给每条原文依据定位楼层（从最新楼层往前找）；都定位不到时退回触发判定的最新楼层
+            const recentFloors = judgeMsgs.slice(-10);
+            const evidenceItems = evidence.map(text => {
+                const key = niPopNormEvidence(text);
+                let floor = null;
+                if (key.length >= 4) {
+                    for (let k = recentFloors.length - 1; k >= 0; k--) {
+                        if (niPopNormEvidence(recentFloors[k].m.mes).includes(key)) { floor = recentFloors[k].floor; break; }
+                    }
+                }
+                return { text, floor };
+            });
+            const matchedFloors = evidenceItems.map(item => item.floor).filter(floor => floor != null);
+            const fallbackFloor = recentFloors.length ? recentFloors[recentFloors.length - 1].floor : null;
+            const evidenceFloors = matchedFloors.length ? [...new Set(matchedFloors)] : (fallbackFloor != null ? [fallbackFloor] : []);
             const result = {
                 gi, nodeId: node.id, title: node.title || '',
                 completed,
                 confidence: String(data.confidence || '').toLowerCase(),
                 reason: String(data.reason || data.explanation || '').trim(),
                 evidence,
+                evidenceItems,
+                evidenceFloors,
+                // 归档时随节点保存的依据片段：优先用已定位到楼层的原文，定位不到就用最新楼层的结尾片段
+                evidenceSnippets: matchedFloors.length
+                    ? evidenceItems.filter(item => item.floor != null).map(item => item.text)
+                    : (fallbackFloor != null ? niPopFloorSnippet(allFloors[fallbackFloor]?.mes) : []),
                 auto,
             };
             if (auto && !completed) {
@@ -8605,6 +8701,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-jr-ev-title{margin-top:5px;font-weight:600;color:var(--pop-ink-2)}
 .ni-jr-ev{margin:3px 0 0;padding-left:18px;color:var(--pop-ink-2)}
 .ni-jr-ev li{margin:2px 0}
+.ni-jr-ev-floor{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11px;line-height:1.6;border:1px solid var(--pop-rule);color:var(--pop-ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
 .ni-jr-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
 .ni-jr-note{font-size:12px;color:var(--pop-ink-3)}
 .ni-jr-act{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:7px;border:1px solid var(--pop-rule);background:var(--pop-paper);color:var(--pop-ink);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
