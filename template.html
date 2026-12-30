@@ -532,6 +532,13 @@
             </label>
           </div>
           <div class="ni-dev-update-row">
+            <span class="ni-dev-update-label"><i class="ti ti-message-chatbot"></i>分析范围</span>
+            <span class="ni-switch-wrap ni-switch-row">
+              <label class="ni-switch-label"><input type="checkbox" id="ni-dev-ai-only"><span class="ni-switch-track"><span class="ni-switch-knob"></span></span><span class="ni-switch-txt">只读 AI 回复</span></label>
+            </span>
+            <span class="ni-desc" style="flex:1;min-width:0;">开启后偏差分析只看 AI 的回复正文，用户楼层不参与分析；某一段只有用户输入时直接跳过，等 AI 回复后再分析。关闭则用户消息也一起分析。</span>
+          </div>
+          <div class="ni-dev-update-row">
             <span class="ni-dev-update-label"><i class="ti ti-hand-click"></i>手动更新</span>
             <label class="ni-dev-auto-row ni-dev-auto-inline" for="ni-dev-manual-msg-count">读取最近
               <input type="text" id="ni-dev-manual-msg-count" class="ni-kb-inp" value="10" inputmode="numeric" pattern="[0-9]*">

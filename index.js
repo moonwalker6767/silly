@@ -320,6 +320,7 @@ const DEFAULT_SETTINGS = {
     devAutoUpdateEvery: 10,
     devManualMsgCount: 10,
     devAiOnly: true,      // 留台单条目判定与推演只读 AI 回复；偏差分析始终同时备注 AI 回复与用户输入
+    devAnalyzeAiOnly: false, // 偏差分析「只读 AI 回复」：用户楼层不参与分析，只有用户楼层的段落直接标为已覆盖
     // 玩法模式：只追加一段写作取向提示词，不修改数据
     playMode: NI_PLAY_MODE_DEFAULT,
     playModeCustomPrompt: '',
@@ -1867,6 +1868,7 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg.devAutoUpdateEnabled = q('#ni-dev-auto-enabled')?.checked ?? (cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     cfg.devAutoUpdateEvery = niCfgBoundInt('#ni-dev-auto-every', DEFAULT_SETTINGS.devAutoUpdateEvery, 1, 9999);
     cfg.devManualMsgCount = niCfgBoundInt('#ni-dev-manual-msg-count', DEFAULT_SETTINGS.devManualMsgCount, 1, 200);
+    cfg.devAnalyzeAiOnly  = q('#ni-dev-ai-only')?.checked ?? (cfg.devAnalyzeAiOnly ?? DEFAULT_SETTINGS.devAnalyzeAiOnly);
     cfg.playMode = niNormalizePlayMode(q('#ni-play-mode')?.value ?? cfg.playMode ?? DEFAULT_SETTINGS.playMode);
     cfg.playModeCustomPrompt = q('#ni-play-mode-custom')?.value ?? cfg.playModeCustomPrompt ?? '';
     cfg.chunkKb     = parseInt(q('#ni-chunk-kb')?.value) || DEFAULT_SETTINGS.chunkKb;
@@ -2525,6 +2527,8 @@ function syncSettingsToUI() {
     sv('#ni-dev-manual-msg-count', cfg.devManualMsgCount ?? DEFAULT_SETTINGS.devManualMsgCount);
     const devAutoEl = q('#ni-dev-auto-enabled');
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
+    const devAiOnlyEl = q('#ni-dev-ai-only');
+    if (devAiOnlyEl) devAiOnlyEl.checked = !!(cfg.devAnalyzeAiOnly ?? DEFAULT_SETTINGS.devAnalyzeAiOnly);
     niSyncDevAutoUI();
     niRenderPlayModeUI();
     niRenderChatSavesUI();
@@ -6072,6 +6076,7 @@ jQuery(async () => {
         niSaveSettings();
         niResetDevAutoCounter();
     });
+    $app.on('change', '#ni-dev-ai-only', () => niSaveSettings());
     $app.on('input', '#ni-dev-pt-content', () => niSaveSettings());
     $app.on('click', '#ni-dev-pt-reset', () => {
         const el = q('#ni-dev-pt-content');
