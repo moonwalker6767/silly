@@ -6755,6 +6755,7 @@ window.niSaveSettings = function () {
     cfg.tbDisplayPopup     = document.getElementById('ni-tb-display-popup')?.checked     ?? cfg.tbDisplayPopup;
     cfg.tbSpoilerGate      = document.getElementById('ni-tb-spoiler-gate')?.checked ?? cfg.tbSpoilerGate;
     cfg.tbImmersionMode    = document.getElementById('ni-tb-immersion-mode')?.checked ?? cfg.tbImmersionMode;
+    cfg.tbAutoJudge        = document.getElementById('ni-tb-auto-judge')?.checked ?? cfg.tbAutoJudge;
     cfg.tbImmersionPrompt  = document.getElementById('ni-tb-immersion-prompt')?.value || cfg.tbImmersionPrompt || TB_DEFAULT_IMMERSION_PROMPT;
 };
 
@@ -6779,6 +6780,8 @@ const _niSyncSettingsToUIPatched = function () {
     if (spoilerGateChkSync) spoilerGateChkSync.checked = cfg.tbSpoilerGate !== false;
     const immersionModeChkSync = document.getElementById('ni-tb-immersion-mode');
     if (immersionModeChkSync) immersionModeChkSync.checked = !!cfg.tbImmersionMode;
+    const autoJudgeChkSync = document.getElementById('ni-tb-auto-judge');
+    if (autoJudgeChkSync) autoJudgeChkSync.checked = !!cfg.tbAutoJudge;
     const immersionPromptEl = document.getElementById('ni-tb-immersion-prompt');
     if (immersionPromptEl) immersionPromptEl.value = cfg.tbImmersionPrompt || TB_DEFAULT_IMMERSION_PROMPT;
     if (typeof niSyncGlobalPromptSourceUI === 'function') niSyncGlobalPromptSourceUI(cfg);
@@ -6897,6 +6900,15 @@ jQuery(document).ready(function () {
     eventSource.on(event_types.MESSAGE_RENDERED,            onRendered);
     eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED,  onRendered);
 
+    // 自动判定节点：开启后每轮 AI 回复渲染完成，自动检测当前节点是否完成
+    //（内部有楼层防重与开关/暂停检查，判定未完成时静默跳过）
+    eventSource.on(event_types.CHARACTER_MESSAGE_RENDERED, (messageId) => {
+        if (!extension_settings[EXT_NAME]?.transBookMode) return;
+        if (typeof window.niPopAutoJudgeFromAiMessage === 'function') {
+            window.niPopAutoJudgeFromAiMessage(Number(messageId));
+        }
+    });
+
     // 真正生成新消息时解钉预览节点：之后的重挂载才允许自动回正到当前节点
     eventSource.on(event_types.MESSAGE_RECEIVED, () => niTbUnpinView());
     eventSource.on(event_types.MESSAGE_SENT,     () => niTbUnpinView());
@@ -6905,6 +6917,7 @@ jQuery(document).ready(function () {
     eventSource.on(event_types.CHAT_CHANGED, () => {
         document.getElementById('ni-storybar')?.remove();
         niTbResetPromptRuntimeState();
+        if (typeof window.niPopResetAutoJudgeFloor === 'function') window.niPopResetAutoJudgeFloor();
         niTbLoadState();
         niTbSyncPauseUI();
         niRefreshUserSubDependents({ rerenderUserSub: true });
@@ -8172,25 +8185,73 @@ console.log('[NI-TB] 穿书模式模块已加载');
     }
 
     async function niPopRunNodeJudge() {
+        await niPopJudgeCore({ auto: false });
+    }
+
+    // ── 自动判定（设置开关 tbAutoJudge，默认关）─────────────────
+    // 每轮 AI 回复完成后（CHARACTER_MESSAGE_RENDERED）自动运行一次判定：
+    // · 静默执行，弹窗未打开时不打扰；判定未完成时什么都不发生。
+    // · 判定为已完成时自动打开留台单并展示结果卡，由用户点「确认归档这条节点」
+    //   或「先不归档」——确认后 niTbToggleCheck 会自动前移注入节点并排队
+    //   推进提示词（下一轮生效），取消则维持原状。
+    // · 同一条 AI 楼层只判一次（楼层号防重），归档/切换后 floor 会前进，
+    //   新节点在新楼层出现后再判。
+    let _popAutoJudgeLastFloor = -1;
+    let _popAutoJudgeTimer = null;
+
+    function niPopAutoJudgeFromAiMessage(messageId) {
+        // 延迟到渲染稳定后再取楼层与节点，避免消息中途 state 不一致
+        if (_popAutoJudgeTimer) clearTimeout(_popAutoJudgeTimer);
+        _popAutoJudgeTimer = setTimeout(() => {
+            _popAutoJudgeTimer = null;
+            niPopJudgeCore({ auto: true, messageId });
+        }, 2500);
+    }
+
+    async function niPopJudgeCore({ auto = false, messageId = null } = {}) {
+        const _S = (typeof window._niS !== 'undefined') ? window._niS : null;
+        const cfg = (typeof extension_settings !== 'undefined' && typeof EXT_NAME !== 'undefined')
+            ? extension_settings[EXT_NAME] : null;
+        const allowed = auto
+            ? !!(cfg?.tbAutoJudge && !_S?.tbPaused)
+            : true;
+        if (!allowed) return;
         if (_popJudgeBusy) return;
         const allNodes = (typeof window.niGetTbNodes === 'function') ? window.niGetTbNodes() : [];
         let node = null;
         try { node = (typeof window.niTbGetInjectionNode === 'function') ? window.niTbGetInjectionNode(allNodes) : null; } catch (e) { console.warn('[NI] AI 判定取当前节点失败:', e); }
         const gi = node ? allNodes.findIndex(n => n.id === node.id) : -1;
-        if (!node || gi < 0) { niPopJudgeSetHint('没有可判定的节点（请先在穿书模式中建立节点）', 'err'); return; }
-        if (node.done) { niPopJudgeSetHint('当前阶段已全部归档，没有待判定的节点', 'ok'); return; }
-        if (node.locked) { niPopJudgeSetHint('当前节点被锁定，不能判定归档', 'err'); return; }
+        if (!node || gi < 0) { if (!auto) niPopJudgeSetHint('没有可判定的节点（请先在穿书模式中建立节点）', 'err'); return; }
+        if (node.done) { if (!auto) niPopJudgeSetHint('当前阶段已全部归档，没有待判定的节点', 'ok'); return; }
+        if (node.locked) { if (!auto) niPopJudgeSetHint('当前节点被锁定，不能判定归档', 'err'); return; }
         const ctx = (typeof getContext === 'function') ? getContext() : null;
         const msgs = (ctx?.chat || []).filter(m => m.mes && String(m.mes).trim());
-        if (!msgs.length) { niPopJudgeSetHint('还没有对话记录，无法判定', 'err'); return; }
+        if (!msgs.length) { if (!auto) niPopJudgeSetHint('还没有对话记录，无法判定', 'err'); return; }
 
-        niPopClearJudgeResult();
+        // 自动判定防重：以触发楼层号 + 该楼层内容长度为指纹，同一楼层只判一次；
+        // 重新生成（roll）后楼层内容变化，指纹不同，会重新判定。
+        if (auto) {
+            const floors = ctx?.chat || [];
+            const floorIdx = Number.isInteger(messageId) && messageId >= 0 && messageId < floors.length
+                ? messageId
+                : floors.length - 1;
+            const lastMes = String(floors[floorIdx]?.mes || '');
+            const floorKey = floorIdx + ':' + lastMes.length;
+            if (floorKey === _popAutoJudgeLastFloor) return;
+            _popAutoJudgeLastFloor = floorKey;
+        }
+
+        if (!auto) {
+            niPopClearJudgeResult();
+        }
         _popJudgeBusy = true;
         const btn = q('ni-pop-btn-judge');
         const lbl = q('ni-pop-judge-lbl');
-        if (btn) btn.classList.add('loading');
-        if (lbl) lbl.textContent = '判定中…';
-        niPopJudgeSetHint('AI 正在对照最近对话判断…');
+        if (!auto) {
+            if (btn) btn.classList.add('loading');
+            if (lbl) lbl.textContent = '判定中…';
+            niPopJudgeSetHint('AI 正在对照最近对话判断…');
+        }
         try {
             // 以 AI 回复为主（用户消息多为「继续」类指令，会稀释判定信号），窗口放宽到
             // 最近 10 条、每条保留结尾 1600 字，总体上限 12000 字。
@@ -8218,26 +8279,48 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const evidence = (Array.isArray(data.evidence) ? data.evidence : (typeof data.evidence === 'string' ? [data.evidence] : []))
                 .map(s => String(s || '').trim()).filter(Boolean).slice(0, 5)
                 .map(s => s.length > 300 ? s.slice(0, 300) + '…' : s);
-            _popJudge = {
+            const result = {
                 gi, nodeId: node.id, title: node.title || '',
                 completed,
                 confidence: String(data.confidence || '').toLowerCase(),
                 reason: String(data.reason || data.explanation || '').trim(),
                 evidence,
+                auto,
             };
-            niPopRenderJudgeResult(_popJudge);
+            if (auto && !completed) {
+                // 未完成：静默，不打扰用户
+                return;
+            }
+            _popJudge = result;
+            if (auto) {
+                // 自动判定命中：打开留台单展示结果卡，等用户确认或取消。
+                // niPopOpen / niPopRender / niPopSetPage 内部都会清空旧判定结果，
+                // 所以先完成全部 UI 切换，最后再挂上新结果并渲染结果卡。
+                if (!_popOpen) niPopOpen();
+                niPopSetPage('node', { render: false });
+                _popJudge = result;
+                niPopRenderJudgeResult(_popJudge);
+            } else {
+                niPopRenderJudgeResult(_popJudge);
+            }
             niPopJudgeSetHint(completed ? 'AI 说已完成；确认后才会归档' : 'AI 说尚未完成；可继续对话后再判', completed ? 'ok' : '');
         } catch (e) {
             console.warn('[NI] AI 节点判定失败:', e);
             _popJudge = null;
-            const msg = String((e && e.message) || e || '未知错误').replace(/\s+/g, ' ').slice(0, 200);
-            niPopJudgeSetHint('判定失败：' + msg, 'err');
+            if (!auto) {
+                const msg = String((e && e.message) || e || '未知错误').replace(/\s+/g, ' ').slice(0, 200);
+                niPopJudgeSetHint('判定失败：' + msg, 'err');
+            }
         } finally {
             _popJudgeBusy = false;
-            if (btn) btn.classList.remove('loading');
-            if (lbl) lbl.textContent = _popJudge ? '🔍 重新判定' : '🔍 AI 判定当前节点';
+            if (!auto) {
+                if (btn) btn.classList.remove('loading');
+                if (lbl) lbl.textContent = _popJudge ? '🔍 重新判定' : '🔍 AI 判定当前节点';
+            }
         }
     }
+    window.niPopAutoJudgeFromAiMessage = niPopAutoJudgeFromAiMessage;
+    window.niPopResetAutoJudgeFloor = () => { _popAutoJudgeLastFloor = -1; };
 
     // ── 注入弹窗 CSS 到 document.head──
     // ── 本插件为 ES Module，直接运行在酒馆主页面，document/window 即主页面 ──
