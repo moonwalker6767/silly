@@ -2529,6 +2529,7 @@ function syncSettingsToUI() {
     if (devAutoEl) devAutoEl.checked = !!(cfg.devAutoUpdateEnabled ?? DEFAULT_SETTINGS.devAutoUpdateEnabled);
     const devAiOnlyEl = q('#ni-dev-ai-only');
     if (devAiOnlyEl) devAiOnlyEl.checked = !!(cfg.devAnalyzeAiOnly ?? DEFAULT_SETTINGS.devAnalyzeAiOnly);
+    niSyncDevAiOnlySwitch();
     niSyncDevAutoUI();
     niRenderPlayModeUI();
     niRenderChatSavesUI();
@@ -2716,6 +2717,13 @@ function niBindTopbarIconToggleHandlers() {
         });
 }
 
+// 「只读 AI 回复」开关：轨道颜色跟随勾选状态（原生勾选框已隐藏，轨道是唯一的状态显示）
+function niSyncDevAiOnlySwitch() {
+    const chk = q('#ni-dev-ai-only');
+    const sw = chk?.closest('.ni-switch-row');
+    if (sw) sw.classList.toggle('ni-switch-off', !chk.checked);
+}
+
 function niSyncDevAutoUI({ syncNote = false } = {}) {
     const input = q('#ni-dev-auto-every');
     const row = input?.closest('.ni-dev-auto-row');
@@ -2727,8 +2735,7 @@ function niSyncDevAutoUI({ syncNote = false } = {}) {
         sw.classList.toggle('ni-switch-off', !enabled);
         const txt = sw.querySelector('.ni-switch-txt');
         if (txt) txt.textContent = enabled ? '开' : '关';
-    }
-    const noteEl = q('#ni-dev-note');
+    }    const noteEl = q('#ni-dev-note');
     if (!noteEl) return;
     if (syncNote) {
         noteEl.textContent = enabled
@@ -6076,7 +6083,10 @@ jQuery(async () => {
         niSaveSettings();
         niResetDevAutoCounter();
     });
-    $app.on('change', '#ni-dev-ai-only', () => niSaveSettings());
+    $app.on('change', '#ni-dev-ai-only', () => {
+        niSyncDevAiOnlySwitch();
+        niSaveSettings();
+    });
     $app.on('input', '#ni-dev-pt-content', () => niSaveSettings());
     $app.on('click', '#ni-dev-pt-reset', () => {
         const el = q('#ni-dev-pt-content');
