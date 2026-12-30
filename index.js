@@ -1624,6 +1624,45 @@ function niInjToast(text) {
     toast._t = setTimeout(() => toast.classList.remove('show'), 1400);
 }
 
+/**
+ * 跳到对话里的某一楼并短暂高亮。楼层号 = 酒馆消息 mesid。
+ * 偏差事实的「来源：第 N 楼」与留台单的判定依据楼层共用；手机端会顺手收起扩展抽屉露出对话。
+ */
+function niScrollToFloor(floor) {
+    const target = Number(floor);
+    if (!Number.isInteger(target) || target < 0) return false;
+    const closeDrawerOnMobile = () => {
+        try {
+            if (window.matchMedia?.('(max-width: 768px)')?.matches) {
+                document.getElementById('extensionsMenuButton')?.click();
+            }
+        } catch (_) { /* 忽略：收不起抽屉不影响跳转 */ }
+    };
+    const flash = row => {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.classList.remove('ni-floor-flash');
+        void row.offsetWidth;
+        row.classList.add('ni-floor-flash');
+        setTimeout(() => row.classList.remove('ni-floor-flash'), 2400);
+        closeDrawerOnMobile();
+        return true;
+    };
+    const row = document.querySelector(`#chat .mes[mesid="${target}"]`);
+    if (row) return flash(row);
+    // 楼层还没渲染到页面上（酒馆懒加载只渲染最近几楼）：让酒馆补渲染后再找
+    try {
+        const ctx = getContext();
+        if (typeof ctx?.showMessageId === 'function') ctx.showMessageId(target);
+    } catch (_) { /* 没有该接口时走下面的提示 */ }
+    setTimeout(() => {
+        const late = document.querySelector(`#chat .mes[mesid="${target}"]`);
+        if (late) flash(late);
+        else if (typeof toastr !== 'undefined') toastr.info(`第 ${target} 楼还没加载到页面上，请先在对话里加载更早的消息`);
+    }, 300);
+    return true;
+}
+window.niScrollToFloor = niScrollToFloor;
+
 function niInjCopyText(text) {
     const done = () => niInjToast('已复制');
     try {
@@ -2735,7 +2774,10 @@ function niSyncDevAutoUI({ syncNote = false } = {}) {
         sw.classList.toggle('ni-switch-off', !enabled);
         const txt = sw.querySelector('.ni-switch-txt');
         if (txt) txt.textContent = enabled ? '开' : '关';
-    }    const noteEl = q('#ni-dev-note');
+    }
+    // 开启「只读 AI 回复」后，自动更新的间隔按 AI 回复数计
+    const unitEl = q('#ni-dev-auto-unit');
+    if (unitEl) unitEl.textContent = (extension_settings[EXT_NAME]?.devAnalyzeAiOnly === true) ? '条 AI 回复' : '层';    const noteEl = q('#ni-dev-note');
     if (!noteEl) return;
     if (syncNote) {
         noteEl.textContent = enabled
@@ -6086,6 +6128,8 @@ jQuery(async () => {
     $app.on('change', '#ni-dev-ai-only', () => {
         niSyncDevAiOnlySwitch();
         niSaveSettings();
+        niSyncDevAutoUI({ syncNote: true });
+        niResetDevAutoCounter();
     });
     $app.on('input', '#ni-dev-pt-content', () => niSaveSettings());
     $app.on('click', '#ni-dev-pt-reset', () => {
@@ -7373,8 +7417,9 @@ console.log('[NI-TB] 穿书模式模块已加载');
             const statusTitle = { done: '已归档', triggered: '偏差档案中已出现这段情节', blocked: '偏差档案中出现了让它难以再发生的事实', pending: '尚未触发' }[devStatus];
             // AI 判定归档的节点：把依据楼层挂在状态提示上，方便回查
             const archiveEvidence = isDone ? window._niS?.tbNodeDoneEvidence?.[n.id] : null;
-            const evidenceTitle = (archiveEvidence && Array.isArray(archiveEvidence.floors) && archiveEvidence.floors.length)
-                ? '（AI 判定依据：' + archiveEvidence.floors.map(f => '第 ' + f + ' 楼').join('、') + '；这些楼层被删除或改写后自动恢复为未完成）'
+            const evidenceFloors = (archiveEvidence && Array.isArray(archiveEvidence.floors)) ? archiveEvidence.floors.filter(f => Number.isInteger(f)) : [];
+            const evidenceTitle = evidenceFloors.length
+                ? '（AI 判定依据：' + evidenceFloors.map(f => '第 ' + f + ' 楼').join('、') + '；点此回看；这些楼层被删除或改写后自动恢复为未完成）'
                 : '';
             const devLabel = { done: '已归档', triggered: '已触发', blocked: '受阻', pending: '待触发' }[devStatus];
 
@@ -7391,7 +7436,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
                 '<span class="ni-nr-tag ni-tag-' + typeKey + '">' + niPopEsc(typeLbl) + '</span>' +
                 '<span class="ni-nr-title-blk">' +
                   '<span class="ni-nr-title">' + niPopEsc(n.title) + '</span>' +
-                  '<span class="ni-nr-dev ni-nr-dev-' + devStatus + '" title="' + statusTitle + niPopEsc(evidenceTitle) + '">' + devLabel + '</span>' +
+                  '<span class="ni-nr-dev ni-nr-dev-' + devStatus + (evidenceFloors.length ? ' ni-nr-dev-evidence' : '') + '" title="' + statusTitle + niPopEsc(evidenceTitle) + '">' + devLabel + (evidenceFloors.length ? ' · 依据 ' + evidenceFloors.map(f => '第' + f + '楼').join(' ') : '') + '</span>' +
                   (n.time || n.location ? '<div class="ni-nr-meta">' +
                     (n.time     ? '<span class="ni-nr-meta-item">🕐 ' + niPopEsc(n.time)     + '</span>' : '') +
                     (n.location ? '<span class="ni-nr-meta-item">📍 ' + niPopEsc(n.location) + '</span>' : '') +
@@ -7403,6 +7448,12 @@ console.log('[NI-TB] 穿书模式模块已加载');
             row.title = _popPickMode ? (n.locked ? '该条目尚未解锁，无法选取' : (picked ? '点击取消选择这条剧情' : '点击选择这条剧情（可多选）')) : (isActive ? '点击右侧勾选切换归档状态' : '点击切换到此节点');
             row.addEventListener('click', function(e) {
                 e.preventDefault();
+                // 已归档标签带判定依据时：点标签 = 关闭留台单并跳到依据楼层
+                if (e.target.closest('.ni-nr-dev-evidence')) {
+                    niPopClose();
+                    window.niScrollToFloor(evidenceFloors[0]);
+                    return;
+                }
                 if (_popPickMode) {
                     niPopPickToggleNode(gi);
                     return;
@@ -8329,8 +8380,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (confLbl) html += '<div class="ni-jr-conf">置信度：' + confLbl + '</div>';
         if (d.reason) html += '<div class="ni-jr-reason">' + niPopEsc(d.reason) + '</div>';
         if (ev.length) {
-            html += '<div class="ni-jr-ev-title">原文依据（楼层）</div><ul class="ni-jr-ev">' + ev.map(item =>
-                '<li>「' + niPopEsc(item.text) + '」<span class="ni-jr-ev-floor">' + niPopEsc(niPopFloorLabel(item.floor)) + '</span></li>'
+            html += '<div class="ni-jr-ev-title">原文依据（点楼层号可回看）</div><ul class="ni-jr-ev">' + ev.map(item =>
+                '<li>「' + niPopEsc(item.text) + '」' + (item.floor != null
+                    ? '<button type="button" class="ni-jr-ev-floor" data-floor="' + item.floor + '" title="跳到第 ' + item.floor + ' 楼">第 ' + item.floor + ' 楼</button>'
+                    : '<span class="ni-jr-ev-floor">未定位到楼层</span>') + '</li>'
             ).join('') + '</ul>';
         }
         if (ok) {
@@ -8345,6 +8398,12 @@ console.log('[NI-TB] 穿书模式模块已加载');
         html += '</div>';
         box.innerHTML = html;
         box.classList.add('vis');
+        box.querySelectorAll('.ni-jr-ev-floor[data-floor]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                niPopClose();
+                window.niScrollToFloor(Number(btn.dataset.floor));
+            });
+        });
         box.querySelector('#ni-pop-judge-apply')?.addEventListener('click', () => { niPopApplyJudgeArchive(); });
         box.querySelector('#ni-pop-judge-close')?.addEventListener('click', () => { niPopClearJudgeResult(); });
     }
@@ -8716,7 +8775,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-jr-ev-title{margin-top:5px;font-weight:600;color:var(--pop-ink-2)}
 .ni-jr-ev{margin:3px 0 0;padding-left:18px;color:var(--pop-ink-2)}
 .ni-jr-ev li{margin:2px 0}
-.ni-jr-ev-floor{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11px;line-height:1.6;border:1px solid var(--pop-rule);color:var(--pop-ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ni-jr-ev-floor{display:inline-block;margin-left:6px;padding:0 8px;border-radius:999px;font-size:11px;line-height:1.6;border:1px solid var(--pop-rule);color:var(--pop-ink-2);white-space:nowrap;font-variant-numeric:tabular-nums;font-family:inherit;background:var(--pop-paper)}
+button.ni-jr-ev-floor{cursor:pointer}
+button.ni-jr-ev-floor:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
+.ni-nr-dev.ni-nr-dev-evidence{cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}
 .ni-jr-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
 .ni-jr-note{font-size:12px;color:var(--pop-ink-3)}
 .ni-jr-act{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:7px;border:1px solid var(--pop-rule);background:var(--pop-paper);color:var(--pop-ink);font-size:12px;font-weight:600;cursor:pointer;font-family:inherit}
