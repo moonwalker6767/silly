@@ -3583,6 +3583,8 @@ const {
     togglePanel: niTogglePanel,
     popSetVisible: (...args) => window.niPopSetVisible?.(...args),
     popSyncVisibility: (...args) => window.niPopSyncVisibility?.(...args),
+    // 归档 / 取消归档后刷新「注入一览」的下一轮预算
+    onProgressChanged: () => niInjRenderSoon(),
     setTransBookMode: niSetTransBookMode,
     syncTransBookToggleUI: niSyncTransBookToggleUI,
     setTimeout: (...args) => setTimeout(...args),
