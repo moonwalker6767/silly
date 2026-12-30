@@ -7857,8 +7857,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
     // ── 显示/隐藏浮动按钮──
     function niPopSetVisible(show) {
         const fab = q('ni-fab'), ring = q('ni-fab-ring');
-        if (fab)  fab.style.display  = show ? 'flex' : 'none';
-        if (ring) ring.style.display = 'none';
+        // 注入的样式表里 #ni-fab 带 display:none !important，普通内联 display 会被它压掉，
+        // 悬浮按钮永远显示不出来；这里必须同样以 important 优先级写入。
+        if (fab)  fab.style.setProperty('display', show ? 'flex' : 'none', 'important');
+        if (ring) ring.style.setProperty('display', 'none', 'important');
     }
     window.niPopSetVisible = niPopSetVisible;
 
