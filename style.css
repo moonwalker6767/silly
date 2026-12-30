@@ -4933,6 +4933,13 @@ select.ni-modal-input {
 #ni-app.ni-app.ni-modern .ni-iv-pre { color: var(--ni-surface-text); }
 .ni-app.ni-modern .ni-iv-actions { display: flex; justify-content: flex-end; }
 .ni-app.ni-modern .ni-iv-copy { padding: 4px 10px; font-size: 11px; }
+.ni-app.ni-modern .ni-iv-actions { gap: 6px; }
+.ni-app.ni-modern .ni-iv-exclude, .ni-app.ni-modern .ni-iv-restore { padding: 4px 10px; font-size: 11px; }
+.ni-app.ni-modern .ni-iv-exclude:hover { border-color: var(--ni-warning); color: var(--ni-warning-text); }
+.ni-app.ni-modern .ni-iv-score { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.ni-app.ni-modern .ni-iv-chip { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 1.5; border: 1px solid color-mix(in srgb, var(--ni-success) 35%, transparent); background: color-mix(in srgb, var(--ni-success) 10%, transparent); color: var(--ni-success-text); font-variant-numeric: tabular-nums; }
+.ni-app.ni-modern .ni-iv-chip.is-hist { border-color: var(--ni-border, rgba(128,128,128,.22)); background: transparent; color: var(--ni-pivot-text); }
+.ni-app.ni-modern .ni-iv-card-muted { opacity: .85; }
 .ni-app.ni-modern .ni-iv-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 14px; text-align: center; font-size: 12px; line-height: 1.65; border: 1px dashed var(--ni-border, rgba(128,128,128,.3)); border-radius: var(--ni-radius-m); }
 #ni-app.ni-app.ni-modern .ni-iv-empty { color: var(--ni-pivot-text); }
 #ni-app.ni-app.ni-modern .ni-iv-empty .ti { font-size: 22px; color: var(--ni-primary); opacity: .7; }

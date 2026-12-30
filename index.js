@@ -440,6 +440,7 @@ const S = {
     stageVecDone: {},     // {[stageIdx]: boolean} — 各阶段是否已向量化
     stageVecExpected: {}, // {[stageIdx]: number} — 各阶段完整向量块数
     stageVecSourceMismatch: {}, // {[stageIdx]: boolean} — 与当前向量配置来源不同，仅供诊断显示
+    vecRecallExcluded: [],  // 「不再召回」列表：[{src, textKey, title, preview, at}]（v1.1.23）
     db: null,
     novelKey: '',         // IndexedDB 隔离 key，基于文件名
     heavyFileKey: '',     // 服务端重数据文件 key，基于用户快照名
@@ -489,6 +490,7 @@ function niResetStageVectorState() {
     S.stageVecDone = {};
     S.stageVecExpected = {};
     S.stageVecSourceMismatch = {};
+    S.vecRecallExcluded = [];
 }
 
 function niRechunkPreservingCompleted(kb) {
@@ -688,6 +690,20 @@ function niLoadSettings() {
             const count = Math.max(0, parseInt(v, 10) || 0);
             if (count > 0) S.stageVecExpected[Number(k)] = count;
         });
+    }
+    // v1.1.23：「不再召回」列表（换书时由 niResetStageVectorState 清空，这里只恢复）
+    if (Array.isArray(saved._vecRecallExcluded)) {
+        S.vecRecallExcluded = saved._vecRecallExcluded.filter(entry =>
+            entry && typeof entry === 'object' &&
+            ((entry.src === null || entry.src === undefined) || Number.isFinite(Number(entry.src))) &&
+            typeof entry.textKey === 'string'
+        ).map(entry => ({
+            src: (entry.src === null || entry.src === undefined) ? null : Number(entry.src),
+            textKey: entry.textKey,
+            title: String(entry.title || ''),
+            preview: String(entry.preview || ''),
+            at: Number(entry.at) || 0,
+        }));
     }
     if (saved._cleanDone != null) S.cleanDone = saved._cleanDone;
     if (saved._worldCategories) {
@@ -1183,11 +1199,71 @@ function niInjCardHtml(it, idx, { status = 'injected' } = {}) {
     </div>`;
 }
 
+/** 召回插页的卡片列表：带分数分解时按「选中的块」逐条展示，否则退回按小节切分的文本。 */
+function niInjRecallCardList(recall = NI_INJ_REC.recall) {
+    const selected = recall?.meta?.debug?.selected;
+    if (Array.isArray(selected) && selected.length) return selected;
+    return recall?.items || [];
+}
+
+function niVecRecallTextKey(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+function niVecRecallFmt(value) {
+    return (Math.round(Number(value) * 100) / 100).toFixed(2);
+}
+
+/** 单条召回的分数拆解：语义 / 关键词 / 邻近 / 综合（综合 = 语义 + 关键词 + 邻近）。 */
+function niVecRecallScoreParts(sel) {
+    const parts = [`语义 ${niVecRecallFmt(sel.semanticScore)}`];
+    if (Number(sel.keywordBonus) > 0) parts.push(`关键词 +${niVecRecallFmt(sel.keywordBonus)}`);
+    if (sel.nodeBonus != null) {
+        const bonus = Number(sel.nodeBonus) || 0;
+        parts.push(`邻近 ${bonus >= 0 ? '+' : '−'}${niVecRecallFmt(Math.abs(bonus))}`);
+    }
+    parts.push(`综合 ${niVecRecallFmt((Number(sel.score) || 0) + (Number(sel.nodeBonus) || 0))}`);
+    return parts;
+}
+
+/** 加入「不再召回」：按源段号（退回原文指纹）匹配，下一轮起生效。返回 false 表示已在列表中。 */
+function niVecRecallExcludeSelected(sel) {
+    if (!sel || typeof sel !== 'object') return false;
+    if (!Array.isArray(S.vecRecallExcluded)) S.vecRecallExcluded = [];
+    const rawSrc = sel.sourceChunkIdx;
+    const src = (rawSrc === null || rawSrc === undefined || !Number.isFinite(Number(rawSrc))) ? null : Number(rawSrc);
+    const textKey = niVecRecallTextKey(sel.text);
+    const duplicated = S.vecRecallExcluded.some(entry =>
+        (src !== null && Number.isFinite(Number(entry.src)) && Number(entry.src) === src) ||
+        (textKey && entry.textKey === textKey));
+    if (duplicated) return false;
+    S.vecRecallExcluded.push({
+        src,
+        textKey,
+        title: String(sel.label || ''),
+        preview: textKey.slice(0, 60),
+        at: Date.now(),
+    });
+    niSaveSettings();
+    return true;
+}
+
+function niVecRecallRestoreExcluded(index) {
+    const list = Array.isArray(S.vecRecallExcluded) ? S.vecRecallExcluded : [];
+    if (!(index >= 0 && index < list.length)) return false;
+    list.splice(index, 1);
+    niSaveSettings();
+    return true;
+}
+
 function niInjRecallHtml(recall) {
     const esc = s => niEscHtml(String(s ?? ''));
     const meta = recall.meta || {};
+    const debug = (meta.debug && typeof meta.debug === 'object') ? meta.debug : null;
+    const list = niInjRecallCardList(recall);
+    const excludedList = Array.isArray(S.vecRecallExcluded) ? S.vecRecallExcluded : [];
     const metaParts = [
-        recall.items.length ? `${recall.items.length} 条片段` : '',
+        list.length ? `${list.length} 条片段` : '',
         recall.chars ? `${recall.chars} 字` : '',
         niInjFormatTime(recall.when),
     ].filter(Boolean);
@@ -1196,19 +1272,52 @@ function niInjRecallHtml(recall) {
         meta.nodeTitle ? `锚定当前节点「${meta.nodeTitle}」` : '',
         Array.isArray(meta.keywords) && meta.keywords.length ? `关键词：${meta.keywords.slice(0, 8).join('、')}` : '',
     ].filter(Boolean);
-    const items = recall.items.map((item, i) => `<div class="ni-iv-card" data-idx="${i}">
+    if (debug) {
+        const queryTexts = Array.isArray(debug.queryTexts) ? debug.queryTexts : [];
+        if (queryTexts.length > 1) {
+            queryParts.push(`${queryTexts.length} 条查询引子逐条打分（权重 ${queryTexts.map(query => niVecRecallFmt(query.weight)).join(' / ')}）`);
+        }
+        if (Number.isFinite(debug.effThresh) || Number.isFinite(debug.historyEffThresh)) {
+            const parts = [];
+            if (Number.isFinite(debug.effThresh)) parts.push(`当前阶段 ${niVecRecallFmt(debug.effThresh)}`);
+            if (Number.isFinite(debug.historyEffThresh)) parts.push(`前情 ${niVecRecallFmt(debug.historyEffThresh)}`);
+            queryParts.push(`本轮及格线 ${parts.join('，')}（最高分偏低时自动放宽）`);
+        }
+        if (debug.excludedHits > 0) queryParts.push(`已按「不再召回」跳过 ${debug.excludedHits} 处命中`);
+    }
+    const items = list.map((item, i) => {
+        const scoreChips = (debug && item.semanticScore != null)
+            ? `<div class="ni-iv-score">${niVecRecallScoreParts(item).map(part => `<span class="ni-iv-chip">${esc(part)}</span>`).join('')}${item.pool === 'historical' ? '<span class="ni-iv-chip is-hist">前情</span>' : ''}</div>`
+            : '';
+        const title = (debug && item.label) ? item.label : item.title;
+        return `<div class="ni-iv-card" data-idx="${i}">
       <div class="ni-iv-card-head">
         <span class="ni-iv-ico ni-iv-ico-vec"><i class="ti ti-search"></i></span>
-        <span class="ni-iv-name">${esc(item.title)}</span>
+        <span class="ni-iv-name">${esc(title)}</span>
         <span class="ni-iv-badge ni-iv-badge-target is-vec"><i class="ti ti-message-2"></i>已注入提示词</span>
       </div>
-      <details class="ni-iv-detail"${_niInjAllOpen || recall.items.length <= 3 ? ' open' : ''}><summary>查看全文</summary><pre class="ni-iv-pre">${esc(item.text)}</pre></details>
-      <div class="ni-iv-actions"><button type="button" class="ni-iv-tool ni-iv-copy" data-copy="${i}"><i class="ti ti-copy"></i>复制内容</button></div>
-    </div>`).join('');
+      ${scoreChips}
+      <details class="ni-iv-detail"${_niInjAllOpen || list.length <= 3 ? ' open' : ''}><summary>查看全文</summary><pre class="ni-iv-pre">${esc(item.text)}</pre></details>
+      <div class="ni-iv-actions">
+        <button type="button" class="ni-iv-tool ni-iv-copy" data-copy="${i}"><i class="ti ti-copy"></i>复制内容</button>
+        ${debug ? `<button type="button" class="ni-iv-tool ni-iv-exclude" data-exclude="${i}" title="这一段不再被向量召回，直到你在下方恢复它"><i class="ti ti-ban"></i>不再召回</button>` : ''}
+      </div>
+    </div>`;
+    }).join('');
+    const excludedHtml = excludedList.length
+        ? `<div class="ni-iv-sec">不再召回（${excludedList.length}）· 点「恢复召回」后从下一轮起重新参与</div>${excludedList.map((entry, k) => `<div class="ni-iv-card ni-iv-card-muted" data-excluded="${k}">
+      <div class="ni-iv-card-head">
+        <span class="ni-iv-ico"><i class="ti ti-ban"></i></span>
+        <span class="ni-iv-name">${esc(entry.title || '原著片段')}</span>
+      </div>
+      ${entry.preview ? `<div class="ni-iv-note">${esc(entry.preview)}…</div>` : ''}
+      <div class="ni-iv-actions"><button type="button" class="ni-iv-tool ni-iv-restore" data-restore="${k}"><i class="ti ti-rotate"></i>恢复召回</button></div>
+    </div>`).join('')}`
+        : '';
     return `<div class="ni-iv-recall-meta">
         <div class="ni-iv-recall-stats">${metaParts.map(p => `<span>${esc(p)}</span>`).join('<i class="ni-iv-dot">·</i>')}</div>
         ${queryParts.length ? `<div class="ni-iv-recall-query">${queryParts.map(esc).join('；')}</div>` : ''}
-      </div>${items || '<div class="ni-iv-empty">本轮没有召回任何片段。</div>'}`;
+      </div>${items || '<div class="ni-iv-empty">本轮没有召回任何片段。</div>'}${excludedHtml}`;
 }
 
 function niInjRender() {
@@ -1230,7 +1339,7 @@ function niInjRender() {
             : [
                 `<span class="ni-iv-stat"><i class="ti ti-send"></i>上一轮已注入 <b>${injected.length}</b> 项</span>`,
                 `<span class="ni-iv-stat"><i class="ti ti-clock-hour-4"></i>下一轮：待发送 <b>${pendingCount}</b> 项 · 每轮自动 <b>${plannedCount}</b> 项</span>`,
-                `<span class="ni-iv-stat"><i class="ti ti-search"></i>向量召回 <b>${rec ? rec.items.length : 0}</b> 条</span>`,
+                `<span class="ni-iv-stat"><i class="ti ti-search"></i>向量召回 <b>${rec ? niInjRecallCardList(rec).length : 0}</b> 条</span>`,
                 `<span class="ni-iv-stat"><i class="ti ti-keyboard"></i>输入栏 <b>${NI_INJ_REC.input.length}</b> 次</span>`,
             ].join(''))
             + (NI_INJ_REC.when ? `<span class="ni-iv-stat ni-iv-stat-time"><i class="ti ti-history"></i>第 ${NI_INJ_REC.turn} 轮 · ${niInjFormatTime(NI_INJ_REC.when)}</span>` : '');
@@ -1490,7 +1599,7 @@ function niInjGetTabList() {
         return preview.disabled ? [] : preview.list;
     }
     if (_niInjTab === 'injected') return NI_INJ_REC.items.filter(it => it.target === NI_INJ_TARGET_PROMPT);
-    if (_niInjTab === 'recall') return NI_INJ_REC.recall?.items || [];
+    if (_niInjTab === 'recall') return niInjRecallCardList();
     return NI_INJ_REC.input;
 }
 
@@ -1505,15 +1614,17 @@ function niInjCopyFallback(text) {
     ta.remove();
 }
 
+function niInjToast(text) {
+    const toast = q('#ni-iv-toast');
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => toast.classList.remove('show'), 1400);
+}
+
 function niInjCopyText(text) {
-    const done = () => {
-        const toast = q('#ni-iv-toast');
-        if (!toast) return;
-        toast.textContent = '已复制';
-        toast.classList.add('show');
-        clearTimeout(toast._t);
-        toast._t = setTimeout(() => toast.classList.remove('show'), 1400);
-    };
+    const done = () => niInjToast('已复制');
     try {
         if (navigator.clipboard?.writeText) {
             navigator.clipboard.writeText(text).then(done, () => { niInjCopyFallback(text); done(); });
@@ -1804,6 +1915,7 @@ function niSaveSettings({ scheduleAutosave = true } = {}) {
     cfg._vecDone       = S.vecDone;
     cfg._stageVecDone  = S.stageVecDone;
     cfg._stageVecExpected = S.stageVecExpected;
+    cfg._vecRecallExcluded = Array.isArray(S.vecRecallExcluded) ? S.vecRecallExcluded : [];
     cfg._cleanDone     = S.cleanDone;
     cfg._worldCategories = niGetWorldCategories();
     niClearLegacyDeviationSettings();
@@ -4499,6 +4611,8 @@ const niVectorRecallService = createVectorRecallService({
     isVectorRowCompatible,
     embeddingClient: { niRequestEmbeddings, embedText },
     onVectorQueryCompared: niHandleVectorQueryCompared,
+    // v1.1.23：「不再召回」列表，选块前直接剔除命中的源段
+    getExcludedRecalls: () => (Array.isArray(S.vecRecallExcluded) ? S.vecRecallExcluded : []),
 });
 const { recallRelevantWeighted, recallRelevant } = niVectorRecallService;
 niInvalidateVectorRecallCache = niVectorRecallService.invalidateCache;
@@ -4860,6 +4974,8 @@ async function onPromptReady(eventData) {
 
         if (weightedQueries.length) {
             try {
+                // v1.1.23：召回分数分解（语义 / 关键词 / 邻近），透传到注入页「召回」插页
+                const recallDebug = {};
                 const recallText = await recallRelevantWeighted(weightedQueries, vectorRecallScope.currentStages, {
                     lightRecallContext,
                     nodeRecallContext,
@@ -4867,6 +4983,7 @@ async function onPromptReady(eventData) {
                     historyTopK: 2,
                     splitSections: true,
                     keywordTerms,
+                    recallDebug,
                     // 非穿书模式没有当前节点可锚定，让召回自己从得分分布反推当前阶段。
                     inferAnchorStage: !curTbNode,
                 });
@@ -4877,6 +4994,7 @@ async function onPromptReady(eventData) {
                         msgCount: recentMsgs.length,
                         nodeTitle: curTbNode?.title || '',
                         keywords: keywordTerms,
+                        debug: recallDebug,
                     });
                 }
             } catch (e) { console.warn('[NI] 向量召回失败:', e); }
@@ -5814,6 +5932,15 @@ jQuery(async () => {
         const it = list[Number(this.dataset.copy)];
         const text = it ? (it.content ?? it.text ?? '') : '';
         if (text) niInjCopyText(text);
+    });
+    // v1.1.23：「不再召回」/「恢复召回」
+    $app.on('click', '#ni-pg-inject .ni-iv-exclude', function() {
+        const it = niInjRecallCardList()[Number(this.dataset.exclude)];
+        if (!it) return;
+        niInjToast(niVecRecallExcludeSelected(it) ? '已加入「不再召回」，下一轮起生效' : '这一段已经在「不再召回」列表中');
+    });
+    $app.on('click', '#ni-pg-inject .ni-iv-restore', function() {
+        if (niVecRecallRestoreExcluded(Number(this.dataset.restore))) niInjToast('已恢复召回，下一轮起生效');
     });
     $app.on('click', '#ni-audit-open', function(e) {
         e.preventDefault();
@@ -7103,11 +7230,14 @@ console.log('[NI-TB] 穿书模式模块已加载');
         });
         // 阶段徽章：该阶段内条目与偏差档案的挂钩状态（✓ 已触发 / ⚠ 受阻），和右页条目标签同源
         const devByStage = niPopCollectStageDev();
-        drop.innerHTML = pagerHtml + pagination.items.map(stage =>
-            `<div class="ni-stage-opt${Number(stage.stageIdx) === Number(curStageIdx) ? ' active' : ''}" data-stage-idx="${stage.stageIdx}">
-              <span class="ni-sdot"></span><span class="ni-stage-opt-title">${niPopEsc(stage.title || stage.name || `阶段 ${stage.stageIdx}`)}</span>${niPopStageDevBadge(devByStage[Number(stage.stageIdx)])}
-            </div>`
-        ).join('');
+        drop.innerHTML = pagerHtml + pagination.items.map(stage => {
+            const idx = Number(stage.stageIdx);
+            const badge = devByStage[idx];
+            const total = badge ? (badge.done + badge.triggered + badge.blocked + badge.pending) : 0;
+            return `<div class="ni-stage-opt${idx === Number(curStageIdx) ? ' active' : ''}" data-stage-idx="${stage.stageIdx}">
+              <span class="ni-sdot"></span><span class="ni-stage-opt-title">${niPopEsc(stage.title || stage.name || `阶段 ${stage.stageIdx}`)}</span>${total ? `<span class="ni-stage-opt-cnt">共${total}条</span>` : ''}${niPopStageDevBadge(badge)}
+            </div>`;
+        }).join('');
         niPopSyncStageValue(active, curStageIdx);
         const foot = q('ni-pop-left-foot');
         if (foot) {
@@ -7375,31 +7505,6 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSyncBookChrome();
     }
 
-    // ── 偏差面板：直接读取主界面「情节偏差分析」的同一份数据 ──
-    function niPopRenderDeviation() {
-        const body = q('ni-pop-dev-body'), tag = q('ni-pop-dev-tag');
-        if (!body) return;
-        let sections = {};
-        try { sections = niGetDeviationSections() || {}; } catch (_) { sections = {}; }
-        const facts = (Array.isArray(sections.facts) ? sections.facts : [])
-            .map(f => (f && typeof f === 'object') ? (f.text || '') : String(f || ''))
-            .map(s => String(s).trim()).filter(Boolean);
-        const constraint = String(sections.currentConstraint || '').trim();
-        const preserved = String(sections.preservedFacts || '').trim();
-        const parts = [];
-        if (facts.length) parts.push('<div><b>已改变的事实</b></div>' + facts.map(f => '<div>• ' + niPopEsc(f) + '</div>').join(''));
-        if (constraint) parts.push('<div><b>当前偏差约束</b></div><div>' + niPopEsc(constraint).replace(/\n/g, '<br>') + '</div>');
-        if (preserved) parts.push('<details><summary>仍保留的原著事实（点击展开）</summary><div>' + niPopEsc(preserved).replace(/\n/g, '<br>') + '</div></details>');
-        body.innerHTML = parts.length
-            ? parts.join('')
-            : '<div style="color:var(--pop-ink-3)">暂无偏差记录：剧情仍按原著走向。可在主界面「情节偏差分析」里记录已经改变的事实，阶段目录与条目标签会同步显示 ✓ 已触发 / ⚠ 受阻。</div>';
-        if (tag) {
-            const has = !!(facts.length || constraint);
-            tag.textContent = has ? `已同步 · ${facts.length} 条事实` : '暂无偏差';
-            tag.classList.toggle('empty', !has);
-        }
-    }
-
     // ── 书页配色跟随插件主题（纸色由主题背景/文字混出；深色主题自动变暗） ──
     function niPopParseColor(str) {
         const s = String(str || '').trim();
@@ -7549,7 +7654,6 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSyncFt(view.nodes);
         niPopSyncNav(view.nodes, _popCurIdx);
         niPopSyncSub(nodes, stages, _popCurIdx);
-        niPopRenderDeviation();
     }
 
     // ── 目录 / 节点 两页切换 ──
@@ -7602,7 +7706,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
             hint.textContent = _popPickMode
                 ? (count > 0 ? `已选 ${count} 条：可继续点选其它条目，或点右侧「注入选中条目」` : '点击当前阶段列表中的剧情条目进行选择（可多选）')
                 : (_popPickNotice || '选择当前阶段的剧情条目注入下一轮（可多选）');
-            hint.classList.toggle('ok', !_popPickMode && !!_popPickNotice);
+            hint.className = 'ni-pick-hint' + (!_popPickMode && _popPickNotice ? ' ok' : '');
         }
     }
 
@@ -8067,11 +8171,14 @@ console.log('[NI-TB] 穿书模式模块已加载');
     // ── 节点自动判定（AI 只给建议，用户确认后才归档）──────────────
     // 「AI 判定当前节点」会取当前注入节点 + 最近对话，交给清洗 API 判定
     // 是否完成，并给出原文依据；只有用户点「确认归档」才会调用 niTbToggleCheck。
+    // v1.1.23：判定按钮并进选取行，提示共用 #ni-pop-pick-hint；传空文本时还原选取行默认提示
     function niPopJudgeSetHint(text, tone = '') {
-        const el = q('ni-pop-judge-hint');
+        const el = q('ni-pop-pick-hint');
         if (!el) return;
-        el.textContent = text || '';
-        el.className = 'ni-judge-hint' + (tone ? (' ' + tone) : '');
+        const msg = String(text || '').trim();
+        if (!msg) { niPopSyncPickUI(); return; }
+        el.textContent = msg;
+        el.className = 'ni-pick-hint' + (tone ? ' ' + tone : '');
     }
 
     function niPopClearJudgeResult() {
@@ -8081,7 +8188,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         const lbl = q('ni-pop-judge-lbl');
         if (lbl) lbl.textContent = '🔍 AI 判定当前节点';
         q('ni-pop-btn-judge')?.classList.remove('loading');
-        niPopJudgeSetHint('AI 给出依据，确认后才归档');
+        niPopJudgeSetHint('');
     }
 
     function niPopParseJudgeResponse(raw) {
@@ -8373,26 +8480,16 @@ console.log('[NI-TB] 穿书模式模块已加载');
 /* 一本摊开的书：左右两页 + 书脊 */
 .ni-book{flex:1;min-height:0;display:flex;position:relative}
 .ni-book-spine{flex:0 0 2px;background:linear-gradient(180deg,transparent,var(--pop-paper-edge) 6%,var(--pop-paper-edge) 94%,transparent);position:relative;z-index:1}
-.ni-book-page{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;padding:20px 30px 14px;position:relative;background-image:radial-gradient(rgba(90,70,40,.035) 1px,transparent 1px);background-size:5px 5px}
-.ni-book-left{padding-right:36px;box-shadow:inset -22px 0 26px -24px rgba(60,40,20,.45)}
-.ni-book-right{padding-left:36px;box-shadow:inset 22px 0 26px -24px rgba(60,40,20,.45)}
+.ni-book-page{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column;padding:16px 24px 12px;position:relative;background-image:radial-gradient(rgba(90,70,40,.035) 1px,transparent 1px);background-size:5px 5px}
+.ni-book-left{padding-right:30px;box-shadow:inset -22px 0 26px -24px rgba(60,40,20,.45)}
+.ni-book-right{padding-left:30px;box-shadow:inset 22px 0 26px -24px rgba(60,40,20,.45)}
 .ni-book-page.ni-book-off{display:none}
-.ni-book-head{display:flex;align-items:baseline;gap:12px;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--pop-rule);flex-wrap:wrap;flex-shrink:0}
+.ni-book-head{display:flex;align-items:baseline;gap:12px;padding-bottom:8px;margin-bottom:10px;border-bottom:1px solid var(--pop-rule);flex-wrap:wrap;flex-shrink:0}
 .ni-book-kicker{font-family:var(--pop-serif);font-size:12px;letter-spacing:.32em;color:var(--pop-ink-3)}
 .ni-book-title{font-family:var(--pop-serif);font-size:22px;font-weight:600;color:var(--pop-ink);letter-spacing:.06em;line-height:1.2}
 .ni-book-sub{font-size:13px;color:var(--pop-ink-2);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .ni-book-foot{margin-top:auto;padding-top:8px;border-top:1px solid var(--pop-rule);display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--pop-ink-3);font-variant-numeric:tabular-nums;flex-shrink:0}
 .ni-book-foot b{color:var(--pop-ink-2);font-weight:600}
-/* 偏差档案（与主界面情节偏差分析同一数据源） */
-.ni-book-dev{margin-top:10px;border:1px solid var(--pop-rule);border-radius:8px;padding:10px 12px;background:var(--pop-paper);max-height:34%;display:flex;flex-direction:column;min-height:0;flex-shrink:1}
-.ni-book-dev-hd{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--pop-ink-2);margin-bottom:6px;flex-shrink:0}
-.ni-book-dev-hd b{font-weight:700;color:var(--pop-ink)}
-.ni-book-dev-tag{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--pop-ok-soft);color:var(--pop-ok-text);font-weight:600;white-space:nowrap}
-.ni-book-dev-tag.empty{background:var(--pop-paper-deep);color:var(--pop-ink-2)}
-.ni-book-dev-hint{margin-left:auto;font-size:11px;color:var(--pop-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ni-book-dev-body{flex:1;min-height:0;overflow-y:auto;font-size:13px;line-height:1.65;color:var(--pop-ink-2);scrollbar-width:thin;scrollbar-color:var(--pop-paper-edge) transparent}
-.ni-book-dev-body b{color:var(--pop-ink)}
-.ni-book-dev-body details summary{cursor:pointer;color:var(--pop-ink-3);font-size:12px}
 /* 窄屏：上下切页用的标签（宽屏隐藏） */
 .ni-pop-tabs{display:flex;align-items:center;gap:6px;margin:10px 52px 0 30px;padding:4px;border:1px solid var(--pop-rule);border-radius:8px;background:var(--pop-paper-deep);flex-shrink:0}
 .ni-pop-tab{flex:1;text-align:center;padding:7px 10px;border-radius:6px;font-size:14px;font-weight:600;color:var(--pop-ink-2);cursor:pointer;user-select:none;display:flex;align-items:center;justify-content:center;gap:6px;transition:background .2s,color .2s}
@@ -8411,13 +8508,15 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-popup-panel.ni-book-wide .ni-stage-drop{display:flex}
 .ni-stage-drop::-webkit-scrollbar,.ni-node-list::-webkit-scrollbar,.ni-infer-items::-webkit-scrollbar{width:8px}
 .ni-stage-drop::-webkit-scrollbar-thumb,.ni-node-list::-webkit-scrollbar-thumb,.ni-infer-items::-webkit-scrollbar-thumb{background:var(--pop-paper-edge);border-radius:8px}
-.ni-stage-opt{display:flex;align-items:center;gap:10px;padding:9px 10px;font-size:15px;color:var(--pop-ink);cursor:pointer;border-bottom:1px dashed var(--pop-rule);border-left:3px solid transparent;transition:background .15s}
+.ni-stage-opt{display:flex;align-items:center;gap:10px;padding:7px 10px;font-size:14px;color:var(--pop-ink);cursor:pointer;border-bottom:1px dashed var(--pop-rule);border-left:3px solid transparent;transition:background .15s}
 .ni-stage-opt:hover{background:var(--pop-paper-deep)}
 .ni-stage-opt.active{background:var(--pop-accent-soft);color:var(--pop-accent-text);font-weight:600;border-left-color:var(--pop-accent)}
 .ni-sdot{width:7px;height:7px;border-radius:50%;background:var(--pop-paper-edge);flex-shrink:0}
 .ni-stage-opt.active .ni-sdot{background:var(--pop-accent)}
 .ni-stage-opt-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ni-stage-dev{margin-left:auto;display:inline-flex;gap:8px;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ni-stage-opt-cnt{margin-left:auto;font-size:11px;color:var(--pop-ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ni-stage-opt-cnt + .ni-stage-dev{margin-left:0}
 .ni-stage-dev .d-ok{color:var(--pop-ok-text)}.ni-stage-dev .d-warn{color:var(--pop-warn-text)}.ni-stage-dev .d-done{color:var(--pop-ink-3)}
 .ni-list-pagination{font-size:12px;color:var(--pop-ink-2);margin:4px 0}
 /* 右页：剧情条目 */
@@ -8429,7 +8528,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-node-group{position:relative;border-bottom:1px solid var(--pop-rule)}
 .ni-node-group::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:transparent;pointer-events:none;z-index:1}
 .ni-node-group.is-active-g::before{background:var(--pop-accent)}
-.ni-node-row{display:grid;grid-template-columns:34px 58px minmax(0,1fr) auto auto;align-items:start;gap:8px;padding:10px 8px 8px 12px;cursor:pointer;transition:background .15s;color:var(--pop-ink)}
+.ni-node-row{display:grid;grid-template-columns:34px 58px minmax(0,1fr) auto auto;align-items:start;gap:8px;padding:7px 8px 6px 12px;cursor:pointer;transition:background .15s;color:var(--pop-ink)}
 .ni-node-row:hover{background:var(--pop-paper-deep)}
 .ni-node-row.is-active{background:var(--pop-accent-soft)}
 .ni-node-row.is-done .ni-nr-title{text-decoration:line-through;opacity:.45}
@@ -8485,16 +8584,13 @@ console.log('[NI-TB] 穿书模式模块已加载');
 .ni-act-btn:hover{border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
 .ni-act-btn.loading{opacity:.6;pointer-events:none}
 .ni-act-btn.paused{border-color:var(--pop-pivot);color:var(--pop-pivot-text);background:var(--pop-pivot-soft)}
-.ni-pick-bar{display:flex;align-items:center;gap:10px;padding:8px 0 0;flex-shrink:0}
+.ni-pick-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:8px 0 0;flex-shrink:0}
 .ni-pick-btn{flex-shrink:0}
-.ni-pick-hint{flex:1;min-width:0;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
+.ni-pick-hint{flex:1;min-width:120px;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
 .ni-pick-hint.ok{color:var(--pop-ok-text)}
+.ni-pick-hint.err{color:var(--pop-warn-text)}
 .ni-pick-bar.picking .ni-pick-btn{border-color:var(--pop-accent);background:var(--pop-accent);color:var(--pop-on-accent,#fff)}
-.ni-judge-bar{display:flex;align-items:center;gap:10px;padding:6px 0 0;flex-shrink:0}
 .ni-judge-btn{flex-shrink:0;border-color:var(--pop-accent);color:var(--pop-accent-text);background:var(--pop-accent-soft)}
-.ni-judge-hint{flex:1;min-width:0;font-size:12.5px;color:var(--pop-ink-3);line-height:1.5}
-.ni-judge-hint.ok{color:var(--pop-ok-text)}
-.ni-judge-hint.err{color:var(--pop-warn-text)}
 .ni-judge-res{display:none;margin-top:6px;padding:8px 10px;border:1px dashed var(--pop-rule);border-radius:8px;font-size:12.5px;line-height:1.55;color:var(--pop-ink-2);flex-shrink:0;max-height:32%;overflow-y:auto}
 .ni-judge-res.vis{display:block}
 .ni-jr-hd{font-size:13px;font-weight:700;margin-bottom:4px;color:var(--pop-ink)}
@@ -8549,7 +8645,6 @@ console.log('[NI-TB] 穿书模式模块已加载');
   .ni-book-right{padding:8px 16px 10px;box-shadow:none}
   .ni-book-right .ni-book-head{display:none}
   .ni-book-title{font-size:18px}
-  .ni-book-dev{max-height:26%}
   .ni-book-foot{display:none}
   .ni-node-desc{padding-left:16px}
 }`;
