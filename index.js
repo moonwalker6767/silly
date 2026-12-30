@@ -7732,7 +7732,6 @@ console.log('[NI-TB] 穿书模式模块已加载');
 
     // ── 主渲染 ──
     function niPopRender({ alignStagePage = false, alignNodePage = true } = {}) {
-        if (_popJudge) niPopClearJudgeResult();
         const { nodes, stages, viewIdx } = niPopGetState();
         // 弹窗展示预览节点；后台注入继续使用用户在节点列表中确认的节点。
         _popCurIdx = Number.isInteger(viewIdx) && viewIdx >= 0 && viewIdx < nodes.length ? viewIdx : 0;
@@ -7749,6 +7748,21 @@ console.log('[NI-TB] 穿书模式模块已加载');
         niPopSyncFt(view.nodes);
         niPopSyncNav(view.nodes, _popCurIdx);
         niPopSyncSub(nodes, stages, _popCurIdx);
+        // 判定结果在归档 / 取消 / 重新判定 / 换对话之前一直保留：关掉留台单去看正文再回来，
+        // 结果卡照样在，不用重新判定
+        niPopRestoreJudgeResult(nodes);
+    }
+
+    function niPopRestoreJudgeResult(nodes = null) {
+        if (!_popJudge || _popJudgeBusy) return;
+        const list = Array.isArray(nodes) ? nodes : ((typeof window.niGetTbNodes === 'function') ? window.niGetTbNodes() : []);
+        const judged = list.find(n => n.id === _popJudge.nodeId);
+        // 节点已不存在或已归档：结果作废
+        if (!judged || judged.done) { niPopClearJudgeResult(); return; }
+        niPopRenderJudgeResult(_popJudge, { restored: true });
+        niPopJudgeSetHint(_popJudge.completed
+            ? 'AI 此前判定：已完成；确认后才会归档（可先关掉留台单看正文）'
+            : 'AI 此前判定：尚未完成；继续对话后可重新判定', _popJudge.completed ? 'ok' : '');
     }
 
     // ── 目录 / 节点 两页切换 ──
@@ -8367,7 +8381,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         return lines.join('\n');
     }
 
-    function niPopRenderJudgeResult(d) {
+    function niPopRenderJudgeResult(d, { restored = false } = {}) {
         const box = q('ni-pop-judge-res');
         if (!box) return;
         const ok = !!d.completed;
@@ -8389,7 +8403,10 @@ console.log('[NI-TB] 穿书模式模块已加载');
         if (ok) {
             const floors = Array.isArray(d.evidenceFloors) ? d.evidenceFloors : [];
             html += '<div class="ni-jr-note">确认归档后会记住这些楼层作为依据' + (floors.length ? '（' + floors.map(niPopFloorLabel).join('、') + '）' : '') +
-                '；之后这些楼层被删除、重新生成或改写，判定会自动失效，节点恢复为未完成。</div>';
+                '；之后这些楼层被删除、重新生成或改写，判定会自动失效，节点恢复为未完成。' +
+                (restored ? ' 这是之前保留的判定结果；若之后又有新对话，可重新点「AI 判定当前节点」。' : '') + '</div>';
+        } else if (restored) {
+            html += '<div class="ni-jr-note">这是之前保留的判定结果；继续对话后可重新点「AI 判定当前节点」。</div>';
         }
         html += '<div class="ni-jr-foot">';
         if (ok) html += '<button type="button" class="ni-jr-act primary" id="ni-pop-judge-apply">✓ 确认归档这条节点</button>';
@@ -8575,8 +8592,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
             _popJudge = result;
             if (auto) {
                 // 自动判定命中：打开留台单展示结果卡，等用户确认或取消。
-                // niPopOpen / niPopRender / niPopSetPage 内部都会清空旧判定结果，
-                // 所以先完成全部 UI 切换，最后再挂上新结果并渲染结果卡。
+                // niPopRender 会把保留的旧结果卡恢复出来，所以先完成全部 UI 切换，最后再挂上新结果并渲染。
                 if (!_popOpen) niPopOpen();
                 niPopSetPage('node', { render: false });
                 _popJudge = result;
@@ -8601,7 +8617,7 @@ console.log('[NI-TB] 穿书模式模块已加载');
         }
     }
     window.niPopAutoJudgeFromAiMessage = niPopAutoJudgeFromAiMessage;
-    window.niPopResetAutoJudgeFloor = () => { _popAutoJudgeLastFloor = -1; };
+    window.niPopResetAutoJudgeFloor = () => { _popAutoJudgeLastFloor = -1; _popJudge = null; };
 
     // ── 注入弹窗 CSS 到 document.head──
     // ── 本插件为 ES Module，直接运行在酒馆主页面，document/window 即主页面 ──
